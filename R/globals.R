@@ -134,6 +134,7 @@ utils::globalVariables(c(
   'superlevel_desc',
   'total',
   'Tx',
+  'underlying_any',
   'underlying_codes',
   'underlying_contributing',
   'uploaded',

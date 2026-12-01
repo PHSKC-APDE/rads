@@ -385,8 +385,8 @@ pretty_kable(death_multicause())
 
 -   `ph.data`: the name of a person level data.table/data.frame of death data with ICD codes, with at least one column of ICD10 underlying cause codes and columns for contributing cause codes.
 -   `cause_name`: a character vector specifying the multicause death definition from the reference table. For example, `cause_name = "Opioid"`. To see available options, use `death_multicause()`.
--   `underlying_codes`: a character vector of ICD10 codes that must appear in the underlying cause of death. Only used if `cause_name = NULL`. For example, `c("X40", "X41", "X42")`.
--   `contributing_codes`: a character vector of ICD10 codes that must appear in the contributing causes of death. Only used if `cause_name = NULL`. For example, `c("T400", "T401")`.
+-   `underlying_codes`: a character vector of ICD10 codes that must appear in the underlying cause of death. Only used if `cause_name = NULL`. For example, `c("X40", "X41", "X42")`. Use `underlying_codes = "ANY"` to accept any underlying cause, so only the contributing codes matter.
+-   `contributing_codes`: a character vector of ICD10 codes that must appear in the contributing causes of death. Only used if `cause_name = NULL`. For example, `c("T400", "T401")`. `"ANY"` is not allowed here.
 -   `icdcol`: name of the column with the underlying cause of death ICD codes. Defaults to `"underlying_cod_code"`.
 -   `contributing_cols`: a character vector specifying the stem of the column names containing contributing cause codes. The function expects columns named with this stem followed by numbers 1-20. The default, `"record_axis_code"`, leads the function to expect columns named `'record_axis_code_1'`, `'record_axis_code_2'`, ... `'record_axis_code_20'`.
 -   `contributing_logic`: a character vector specifying whether `"ANY"` (default) or `"ALL"` of the `contributing_codes` must be present. When `cause_name` is used, the logic is taken from the reference table (see the `contributing_logic` column in `death_multicause()`), so this argument only matters for custom codes.
@@ -413,9 +413,42 @@ dt7[, deaths := format(deaths, big.mark = ',')]
 pretty_kable(dt7)
 ```
 
+### example #7b: Count carbon monoxide deaths for 2019-2023, by intent
+
+Carbon monoxide deaths are identified by T58 (toxic effect of carbon monoxide) in a contributing cause field. The `"Carbon Monoxide"` definition accepts **any** underlying cause (its `underlying_codes` are `"ANY"`), so it counts all carbon monoxide deaths. The other three definitions split those deaths by the underlying cause, following the WA DOH CHAT definition. DOH's fourth group, "Unknown", is not a stored definition, but you can calculate it by subtracting the other three groups from the total.
+
+```{r}
+#| message: false
+#| warning: false
+co_causes <- c("Carbon Monoxide",
+               "Carbon Monoxide Unintentional Fire",
+               "Carbon Monoxide Unintentional Non-Fire",
+               "Carbon Monoxide Intentional")
+
+# one death_multicause_count() call per definition, without the 'All causes' rows
+dt7b <- rbindlist(lapply(co_causes, function(cn) {
+  death_multicause_count(ph.data = deaths.19_23, 
+                         cause_name = cn)[cause.of.death != 'All causes']
+}))
+
+# CHAT's "Unknown" group: all carbon monoxide deaths minus the three intent groups
+co_unknown <- dt7b[cause.of.death == "Carbon Monoxide", deaths] -
+  dt7b[cause.of.death != "Carbon Monoxide", sum(deaths)]
+
+dt7b <- rbind(dt7b, 
+              data.table(cause.of.death = "Carbon Monoxide Unknown (calculated)",
+                         deaths = co_unknown))
+```
+
+```{r}
+#| echo: false
+dt7b[, deaths := format(deaths, big.mark = ',')]
+pretty_kable(dt7b)
+```
+
 # death_other_count()
 
-`death_other_count()` allows the user to get death counts for cause of death that are NOT included in `death_113_count()`, `death_130_count()`, and `death_injury_matrix_count()`, but that are still of general interest in public health analyses. To review all available 'other' causes of death, simply type `death_other()` into your R console. It shows each cause, the ICD-10 codes that define it, and the source of the definition. If you want to add additional causes of death to this list, [please submit a GitHub issue](https://github.com/PHSKC-APDE/rads/issues/new?template=issue_form.yml).
+`death_other_count()` allows the user to get death counts for cause of death that are NOT included in `death_113_count()`, `death_130_count()`, and `death_injury_matrix_count()`, but that are still of general interest in public health analyses. To review all available 'other' causes of death, simply type `death_other()` into your R console. It shows each cause, the ICD-10 codes that define it, and the source of the definition. Every cause is matched against the **underlying** cause of death only. Causes that also need the contributing causes are in `death_multicause_count()` (see examples #7 and #7b). If you want to add additional causes of death to this list, [please submit a GitHub issue](https://github.com/PHSKC-APDE/rads/issues/new?template=issue_form.yml).
 
 ```{r}
 #| echo: false
