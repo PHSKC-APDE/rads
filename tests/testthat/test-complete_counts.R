@@ -101,3 +101,16 @@ test_that('warns about linked (1:1) key columns', {
   # no warning once the linked column is dropped
   expect_no_warning(suppressMessages(complete_counts(dt[, list(cause.of.death, deaths)])))
 })
+
+test_that('lists at most 10 linked pairs in the warning', {
+  # six mutually linked columns = 15 pairs
+  dt <- data.table(a = 1:3, b = letters[1:3], c = LETTERS[1:3], d = 11:13, e = c('x', 'y', 'z'), f = 21:23,
+                   deaths = 1)
+  w <- tryCatch(suppressMessages(complete_counts(dt)), warning = function(w) conditionMessage(w))
+  expect_equal(lengths(regmatches(w, gregexpr('\n  - ', w))), 10)
+  expect_match(w, '... and 5 more', fixed = TRUE)
+
+  # no truncation note when there are 10 or fewer pairs
+  w <- tryCatch(suppressMessages(complete_counts(dt[, list(a, b, deaths)])), warning = function(w) conditionMessage(w))
+  expect_no_match(w, 'more', fixed = TRUE)
+})
