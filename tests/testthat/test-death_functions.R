@@ -371,6 +371,30 @@ library(data.table)
     }
   })
 
+  test_that("death_multicause() has the carbon monoxide definitions, with 'ANY' underlying codes for the total", {
+    multiz <- death_multicause()
+    # underlying codes follow the WA DOH CHAT CO_Death worksheet. T58 = toxic effect of carbon monoxide.
+    expected_underlying <- c(
+      "Carbon Monoxide" = "ANY",
+      "Carbon Monoxide Unintentional Fire" = "X00-X09",
+      "Carbon Monoxide Unintentional Non-Fire" = "X47",
+      "Carbon Monoxide Intentional" = "X60-Y09, Y35, Y36"
+    )
+    expect_true(all(names(expected_underlying) %in% multiz$cause_name))
+    for(cn in names(expected_underlying)){
+      expect_identical(multiz[cause_name == cn]$underlying_codes, unname(expected_underlying[cn]))
+      expect_identical(multiz[cause_name == cn]$contributing_codes, "T58")
+      expect_identical(multiz[cause_name == cn]$contributing_logic, "ANY")
+    }
+
+    # an "ANY" definition is described without a count of underlying codes
+    expect_identical(multiz[cause_name == "Carbon Monoxide"]$description,
+                     "Requires any underlying cause AND any of 10 contributing cause codes")
+
+    # only the carbon monoxide total uses "ANY"
+    expect_identical(multiz[underlying_codes == "ANY"]$cause_name, "Carbon Monoxide")
+  })
+
   test_that("death_multicause() reports contributing_logic, and it matches the description", {
     multiz <- death_multicause()
     expect_true(all(multiz$contributing_logic %in% c("ANY", "ALL")))
@@ -398,6 +422,17 @@ library(data.table)
                            "Y133", "Y134", "Y135", "Y136", "Y137", "Y138", "Y139", "Y140", "Y141", "Y142", "Y143",
                            "Y144", "Y145", "Y146", "Y147", "Y148", "Y149")
     opioid_contributing <- c("T400", "T401", "T402", "T403", "T404", "T406")
+
+    # Manual carbon monoxide reference: flag deaths with T58 in any contributing field
+    co_check <- data.table::copy(deathDT)
+    co_contrib_cols <- grep("^record_axis_code_[0-9]+$", names(co_check), value = TRUE)
+    co_check[, (co_contrib_cols) := lapply(.SD, death_icd10_clean), .SDcols = co_contrib_cols] # as the function does
+    co_check[, has_t58 := Reduce(`|`, lapply(.SD, function(x) x %in% paste0("T58", 0:9))), .SDcols = co_contrib_cols]
+
+    # CHAT intent groups, based on the underlying cause (written out here rather than read from rads.data)
+    co_check[, co_fire := grepl("^X0[0-9]", underlying_cod_code)]                       # X00-X09
+    co_check[, co_nonfire := grepl("^X47", underlying_cod_code)]                        # X47
+    co_check[, co_intent := grepl("^X[6-9][0-9]|^Y0[0-9]|^Y3[56]", underlying_cod_code)] # X60-Y09, Y35, Y36
 
   # death_multicause_count create output ----
     multi.rads <- death_multicause_count(ph.data = deathDT,
@@ -505,6 +540,62 @@ library(data.table)
       expect_gte(n('Stimulant'), max(n('Cocaine'), n('Psychostimulant')))
     })
 
+    test_that("'Carbon Monoxide' ('ANY' underlying) counts every death with T58 in a contributing field ...", {
+      expected <- co_check[has_t58 == TRUE, .N]
+      expect_gt(expected, 0) # sanity check: synthetic_death has carbon monoxide deaths
+
+      res <- death_multicause_count(ph.data = deathDT, cause_name = "Carbon Monoxide")
+      expect_equal(res[cause.of.death == "Carbon Monoxide", deaths], expected)
+      expect_equal(res[cause.of.death == "All causes", deaths], nrow(deathDT))
+    })
+
+    test_that("Carbon monoxide intent groups match their underlying codes and add up to the total ...", {
+      counter <- function(cn) death_multicause_count(ph.data = deathDT, cause_name = cn)[cause.of.death == cn, deaths]
+
+      co_total   <- counter("Carbon Monoxide")
+      co_fire    <- counter("Carbon Monoxide Unintentional Fire")
+      co_nonfire <- counter("Carbon Monoxide Unintentional Non-Fire")
+      co_intent  <- counter("Carbon Monoxide Intentional")
+
+      # each group = T58 in a contributing field AND the group's underlying cause
+      expect_equal(co_fire, co_check[has_t58 == TRUE & co_fire == TRUE, .N])
+      expect_equal(co_nonfire, co_check[has_t58 == TRUE & co_nonfire == TRUE, .N])
+      expect_equal(co_intent, co_check[has_t58 == TRUE & co_intent == TRUE, .N])
+
+      # CHAT's "Unknown" group (total minus the three groups) = T58 with any other underlying cause
+      expect_equal(co_total - (co_fire + co_nonfire + co_intent),
+                   co_check[has_t58 == TRUE & !co_fire & !co_nonfire & !co_intent, .N])
+    })
+
+    test_that("underlying_codes = 'ANY' is not case sensitive and matches the 'Carbon Monoxide' definition ...", {
+      ref <- death_multicause_count(ph.data = deathDT, cause_name = "Carbon Monoxide")
+
+      for(any_text in c("ANY", "any", "Any", " aNy ")){
+        expect_no_warning(
+          custom <- death_multicause_count(ph.data = deathDT,
+                                           underlying_codes = any_text,
+                                           contributing_codes = "T58")
+        )
+        expect_identical(custom[cause.of.death == "Custom multicause", deaths],
+                         ref[cause.of.death == "Carbon Monoxide", deaths])
+      }
+    })
+
+    test_that("'ANY' errors when combined with other underlying codes or used for contributing codes ...", {
+      expect_error(death_multicause_count(ph.data = deathDT,
+                                          underlying_codes = c("ANY", "X47"),
+                                          contributing_codes = "T58"),
+                   "cannot be combined with other codes")
+      expect_error(death_multicause_count(ph.data = deathDT,
+                                          underlying_codes = "X47",
+                                          contributing_codes = "any"),
+                   "only allowed for `underlying_codes`")
+      expect_error(death_multicause_count(ph.data = deathDT,
+                                          underlying_codes = "ANY",
+                                          contributing_codes = c("T58", "Any")),
+                   "only allowed for `underlying_codes`")
+    })
+
     test_that("Alternative column naming works correctly ...", {
       # Create data with different column names
       alt_data <- data.table::copy(deathDT)
@@ -528,7 +619,7 @@ library(data.table)
     test_that("death_multicause_count() zero-fills a `by` group with no deaths for the specified cause", {
       d <- data.table::copy(deathDT2)
 
-      opioid_underlying <- unique(rads.data::icd10_multicause[underlying_contributing == "underlying"]$icd10)
+      opioid_underlying <- unique(rads.data::icd10_multicause[cause_name == "Opioid" & underlying_contributing == "underlying"]$icd10)
       d[race == "Multiple", underlying_cod_code := data.table::fifelse(underlying_cod_code %in% opioid_underlying,
                                                                        "I219", underlying_cod_code)]
 
@@ -555,7 +646,6 @@ library(data.table)
     otherz <- death_other()
     expect_true(is.data.table(otherz))
     expect_identical(names(otherz), c("cause.of.death", "icd10", "source"))
-    expect_true(any(grepl('opioid', otherz$cause.of.death, ignore.case = T)))
     expect_true(any(grepl('alcohol', otherz$cause.of.death, ignore.case = T)))
     expect_true(any(grepl('overdose', otherz$cause.of.death, ignore.case = T)))
   })
@@ -565,6 +655,28 @@ library(data.table)
     expect_false(anyDuplicated(otherz$cause.of.death) > 0)
     expect_setequal(otherz$cause.of.death, unique(rads.data::icd_other_causes_of_death$cause.of.death))
     expect_false(anyNA(otherz))
+  })
+
+  test_that("death_other() no longer has the four removed DOH causes", {
+    removed <- c("CO_Death", "Opioid_Death", "HeatStress_Death", "Drug_Death")
+    expect_false(any(removed %in% death_other()$cause.of.death))
+
+    # T codes (nature of injury) are never an underlying cause, so they never belong here
+    expect_false(any(grepl("^T", rads.data::icd_other_causes_of_death$icd10)))
+  })
+
+  test_that("death_other() has the broad 'CDC 113 COD' groups, built from detailed death_113() causes", {
+    otherz <- death_other()
+    expect_setequal(otherz[source == "CDC 113 COD"]$cause.of.death,
+                    c("Chronic liver disease and cirrhosis", "Chronic lower respiratory disease", "Influenza/pneumonia"))
+
+    # they are NOT causes in death_113(), which is why they are provided here
+    expect_false(any(otherz[source == "CDC 113 COD"]$cause.of.death %in% death_113()$cause.of.death))
+
+    # e.g., Influenza/pneumonia has exactly the codes of the detailed causes Influenza + Pneumonia
+    flu_pneu <- rads.data::icd_other_causes_of_death[cause.of.death == "Influenza/pneumonia"]$icd10
+    flu_pneu_113 <- rads.data::icd_nchs113causes[cause.of.death %in% c("Influenza", "Pneumonia")]$icd10
+    expect_setequal(flu_pneu, flu_pneu_113)
   })
 
 # Check death_other_count ----
@@ -620,6 +732,20 @@ library(data.table)
       expect_error(death_other_count(ph.data = ph.data_clean, cause = death_other()),
                    "death_other\\(\\)\\$cause.of.death")
 
+      # causes removed in rads.data v1.0.29 give an error naming the replacement, even with other causes
+      expect_error(death_other_count(ph.data = ph.data_clean, cause = "CO_Death"),
+                   "death_multicause_count\\(cause_name = 'Carbon Monoxide'\\)")
+      expect_error(death_other_count(ph.data = ph.data_clean, cause = c("alcohol", "co_death")),
+                   "`CO_Death` is no longer available")
+      expect_error(death_other_count(ph.data = ph.data_clean, cause = "Opioid_Death"),
+                   "death_multicause_count\\(cause_name = 'Opioid'\\)")
+      expect_error(death_other_count(ph.data = ph.data_clean, cause = "opioid"), # partial match, as before
+                   "`Opioid_Death` is no longer available")
+      expect_error(death_other_count(ph.data = ph.data_clean, cause = "heat"),
+                   "`HeatStress_Death` is no longer available")
+      expect_error(death_other_count(ph.data = ph.data_clean, cause = "Drug_Death"),
+                   "Use `cause = 'Drug-induced'` instead")
+
       # icdcol is in ph,data
       expect_error(death_other_count(ph.data = ph.data, cause = "A00", icdcol = "invalid_column"),
                    "\U0001f47f `icdcol` \\('invalid_column'\\) was not found as a column in `ph.data`.")
@@ -664,13 +790,19 @@ library(data.table)
 
         expect_identical(
           sort(unique(death_other_count(ph.data = deathDT,
-                                        cause = c('heat', 'stress', 'drug'),
+                                        cause = c('induce', 'overdose'),
                                         icdcol = "underlying_cod_code",
                                         by = c('temperament'),
                                         ypll_age = 65,
                                         death_age_col = 'age')[]$cause.of.death)),
-          c('All causes', 'Drug-induced', 'Drug-overdose', 'Drug_Death', 'HeatStress_Death')
+          c('All causes', 'Drug-induced', 'Drug-overdose')
         )
+
+        # 'drug' matches the removed Drug_Death AND available causes, so it warns and continues
+        expect_warning(
+          res_drug <- death_other_count(ph.data = deathDT, cause = 'drug', icdcol = "underlying_cod_code"),
+          "`Drug_Death` is no longer available")
+        expect_identical(sort(unique(res_drug$cause.of.death)), c('All causes', 'Drug-induced', 'Drug-overdose'))
     })
 
     test_that("death_other_count() zero-fills a `by` group with no deaths for the specified cause", {

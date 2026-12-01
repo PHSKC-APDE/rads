@@ -14,7 +14,8 @@ A data.table with one row per multicause death definition and five columns:
 \itemize{
 \item \code{cause_name}: the name to pass to \code{death_multicause_count(cause_name = ...)}
 \item \code{underlying_codes}: comma-separated ICD-10 codes and ranges for the
-underlying cause of death (e.g., \code{"X40-X44, X60-X64, X85, Y10-Y14"})
+underlying cause of death (e.g., \code{"X40-X44, X60-X64, X85, Y10-Y14"}), or
+\code{"ANY"} when the definition accepts any underlying cause
 \item \code{contributing_codes}: comma-separated ICD-10 codes and ranges for the
 contributing causes of death (e.g., \code{"T40.0, T40.1"})
 \item \code{contributing_logic}: whether \code{"ANY"} or \code{"ALL"} of the contributing codes must
@@ -39,6 +40,25 @@ Generates a data.table showing the available cause names and their definitions.
 Multicause deaths are those requiring specific combinations of underlying and
 contributing causes. For example, opioid deaths require poisoning as the
 underlying cause AND opioid codes in the contributing causes.
+
+Some definitions accept \strong{any} underlying cause. They show \code{"ANY"} in
+\code{underlying_codes}, so only their contributing codes decide whether a death
+counts. For example, \code{"Carbon Monoxide"} counts every death with T58 (toxic
+effect of carbon monoxide) in a contributing cause field.
+
+The carbon monoxide definitions follow the WA DOH CHAT definition, which splits
+carbon monoxide deaths by the underlying cause:
+\itemize{
+\item \code{"Carbon Monoxide"}: any underlying cause (i.e., all carbon monoxide deaths)
+\item \code{"Carbon Monoxide Unintentional Fire"}: X00-X09
+\item \code{"Carbon Monoxide Unintentional Non-Fire"}: X47
+\item \code{"Carbon Monoxide Intentional"}: X60-Y09, Y35, Y36
+}
+
+CHAT also reports an "Unknown" group: T58 with any other underlying cause.
+To get it, subtract the three groups (which do not overlap) from
+\code{"Carbon Monoxide"}. These definitions replace \code{CO_Death}, which was removed
+from \code{\link[=death_other]{death_other()}} because it ignored the contributing causes.
 }
 \note{
 This function does not take any arguments

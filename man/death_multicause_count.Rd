@@ -36,11 +36,19 @@ The default is \code{NULL}, which means you must specify \code{cause_name} \emph
 appear in the underlying cause of death. Only used if \code{cause_name} is NULL.
 For example, \code{c("X40", "X41", "X42")}.
 
+Use \code{underlying_codes = "ANY"} to accept any underlying cause, so that only
+the \code{contributing_codes} decide whether a death counts. \code{"ANY"} is not case
+sensitive (\code{"any"} and \code{"Any"} also work) and cannot be combined with other
+codes.
+
 The default is \code{NULL}.}
 
 \item{contributing_codes}{an optional character vector of ICD10 codes that must
 appear in the contributing causes of death. Only used if \code{cause_name} is NULL.
 For example, \code{c("T400", "T401")}.
+
+\code{"ANY"} is not allowed here. To count deaths by their underlying cause alone,
+use \code{\link[=death_other_count]{death_other_count()}} or \code{\link[=death_113_count]{death_113_count()}}.
 
 The default is \code{NULL}.}
 
@@ -111,6 +119,13 @@ causes.
 
 The function will automatically include "All causes" in addition to your
 specified multicause definition.
+
+\strong{Any underlying cause:} when the underlying codes are \code{"ANY"} (from the
+reference table or \code{underlying_codes = "ANY"}), every underlying cause
+qualifies and only the contributing codes decide whether a death counts. For
+example, \code{cause_name = "Carbon Monoxide"} counts every death with T58 (toxic
+effect of carbon monoxide) in a contributing cause field. See
+\code{\link[=death_multicause]{death_multicause()}} for the carbon monoxide definitions split by intent.
 }
 \examples{
 # Example using reference table definition
@@ -132,6 +147,20 @@ custom_deaths <- death_multicause_count(
   contributing_logic = "ANY",
   icdcol = "underlying_cod_code",
   contributing_cols = "record_axis_code"
+)
+
+# Example with any underlying cause: all carbon monoxide deaths
+# (T58 in a contributing cause field, whatever the underlying cause)
+co_deaths <- death_multicause_count(
+  ph.data = deathDT,
+  cause_name = "Carbon Monoxide"
+)
+
+# Same result (labeled "Custom multicause") with custom codes
+co_custom <- death_multicause_count(
+  ph.data = deathDT,
+  underlying_codes = "any",
+  contributing_codes = "T58"
 )
 
 }

@@ -1094,6 +1094,23 @@ death_injury_matrix_count <- function(ph.data,
 #' contributing causes. For example, opioid deaths require poisoning as the
 #' underlying cause AND opioid codes in the contributing causes.
 #'
+#' Some definitions accept **any** underlying cause. They show `"ANY"` in
+#' `underlying_codes`, so only their contributing codes decide whether a death
+#' counts. For example, `"Carbon Monoxide"` counts every death with T58 (toxic
+#' effect of carbon monoxide) in a contributing cause field.
+#'
+#' The carbon monoxide definitions follow the WA DOH CHAT definition, which splits
+#' carbon monoxide deaths by the underlying cause:
+#' - `"Carbon Monoxide"`: any underlying cause (i.e., all carbon monoxide deaths)
+#' - `"Carbon Monoxide Unintentional Fire"`: X00-X09
+#' - `"Carbon Monoxide Unintentional Non-Fire"`: X47
+#' - `"Carbon Monoxide Intentional"`: X60-Y09, Y35, Y36
+#'
+#' CHAT also reports an "Unknown" group: T58 with any other underlying cause.
+#' To get it, subtract the three groups (which do not overlap) from
+#' `"Carbon Monoxide"`. These definitions replace `CO_Death`, which was removed
+#' from [death_other()] because it ignored the contributing causes.
+#'
 #' @note
 #' This function does not take any arguments
 #'
@@ -1108,7 +1125,8 @@ death_injury_matrix_count <- function(ph.data,
 #' A data.table with one row per multicause death definition and five columns:
 #' - `cause_name`: the name to pass to `death_multicause_count(cause_name = ...)`
 #' - `underlying_codes`: comma-separated ICD-10 codes and ranges for the
-#'   underlying cause of death (e.g., `"X40-X44, X60-X64, X85, Y10-Y14"`)
+#'   underlying cause of death (e.g., `"X40-X44, X60-X64, X85, Y10-Y14"`), or
+#'   `"ANY"` when the definition accepts any underlying cause
 #' - `contributing_codes`: comma-separated ICD-10 codes and ranges for the
 #'   contributing causes of death (e.g., `"T40.0, T40.1"`)
 #' - `contributing_logic`: whether `"ANY"` or `"ALL"` of the contributing codes must
@@ -1146,6 +1164,8 @@ death_multicause <- function(){
   # orig.coding holds each code/range as originally defined (e.g., "X40-X44"),
   # which is far shorter than listing every expanded 4-character code
   summary_table <- multicause_ref[, list(
+    # TRUE when the definition accepts any underlying cause (stored as icd10 == "ANY")
+    underlying_any = any(underlying_contributing == "underlying" & toupper(icd10) == "ANY"),
     n_underlying = sum(underlying_contributing == "underlying"),
     n_contributing = sum(underlying_contributing == "contributing"),
     contributing_logic = unique(contributing_logic[underlying_contributing == "contributing"]),
@@ -1155,8 +1175,10 @@ death_multicause <- function(){
 
   # Add description
   summary_table[, description := paste0(
-    "Requires any of ", n_underlying, " underlying cause codes AND ",
-    tolower(contributing_logic), " of ", n_contributing, " contributing cause codes"
+    data.table::fifelse(underlying_any,
+                        "Requires any underlying cause",
+                        paste0("Requires any of ", n_underlying, " underlying cause codes")),
+    " AND ", tolower(contributing_logic), " of ", n_contributing, " contributing cause codes"
   )]
 
   # Keep only the columns we want to show
@@ -1185,6 +1207,13 @@ death_multicause <- function(){
 #' The function will automatically include "All causes" in addition to your
 #' specified multicause definition.
 #'
+#' **Any underlying cause:** when the underlying codes are `"ANY"` (from the
+#' reference table or `underlying_codes = "ANY"`), every underlying cause
+#' qualifies and only the contributing codes decide whether a death counts. For
+#' example, `cause_name = "Carbon Monoxide"` counts every death with T58 (toxic
+#' effect of carbon monoxide) in a contributing cause field. See
+#' [death_multicause()] for the carbon monoxide definitions split by intent.
+#'
 #' @param ph.data a data.table or data.frame. Must contain death data structured
 #' with one person per row, with at least one column of ICD10 underlying cause
 #' codes and columns for contributing cause codes.
@@ -1203,11 +1232,19 @@ death_multicause <- function(){
 #' appear in the underlying cause of death. Only used if `cause_name` is NULL.
 #' For example, `c("X40", "X41", "X42")`.
 #'
+#' Use `underlying_codes = "ANY"` to accept any underlying cause, so that only
+#' the `contributing_codes` decide whether a death counts. `"ANY"` is not case
+#' sensitive (`"any"` and `"Any"` also work) and cannot be combined with other
+#' codes.
+#'
 #' The default is `NULL`.
 #'
 #' @param contributing_codes an optional character vector of ICD10 codes that must
 #' appear in the contributing causes of death. Only used if `cause_name` is NULL.
 #' For example, `c("T400", "T401")`.
+#'
+#' `"ANY"` is not allowed here. To count deaths by their underlying cause alone,
+#' use [death_other_count()] or [death_113_count()].
 #'
 #' The default is `NULL`.
 #'
@@ -1303,6 +1340,20 @@ death_multicause <- function(){
 #'   contributing_cols = "record_axis_code"
 #' )
 #'
+#' # Example with any underlying cause: all carbon monoxide deaths
+#' # (T58 in a contributing cause field, whatever the underlying cause)
+#' co_deaths <- death_multicause_count(
+#'   ph.data = deathDT,
+#'   cause_name = "Carbon Monoxide"
+#' )
+#'
+#' # Same result (labeled "Custom multicause") with custom codes
+#' co_custom <- death_multicause_count(
+#'   ph.data = deathDT,
+#'   underlying_codes = "any",
+#'   contributing_codes = "T58"
+#' )
+#'
 death_multicause_count <- function(ph.data,
                                    cause_name = NULL,
                                    underlying_codes = NULL,
@@ -1394,19 +1445,41 @@ death_multicause_count <- function(ph.data,
         cause_label <- "Custom multicause"
       }
 
-    # Clean and validate ICD codes ----
-      # Clean all ICD codes (underlying and contributing)
-      underlying_codes <- death_icd10_clean(underlying_codes)
-      contributing_codes <- death_icd10_clean(contributing_codes)
+    # "ANY" underlying cause ----
+      # "ANY" means every underlying cause qualifies, so only the contributing
+      # codes decide whether a death counts.
+      #
+      # using %in% (rather than ==) b/c it returns FALSE for NA codes instead of NA
+      underlying_is_any <- toupper(trimws(underlying_codes)) %in% "ANY"
 
-      # Remove any NA codes
-      underlying_codes <- underlying_codes[!is.na(underlying_codes)]
-      contributing_codes <- contributing_codes[!is.na(contributing_codes)]
-
-      # Check if any codes remain after cleaning
-      if (length(underlying_codes) == 0) {
-        stop("\n\U0001f47f All underlying_codes became NA after cleaning with `death_icd10_clean()`.")
+      if (any(underlying_is_any) && length(underlying_codes) > 1) {
+        stop("\n\U0001f47f `underlying_codes = 'ANY'` accepts every underlying cause, so it cannot be ",
+             "combined with other codes.\nUse either 'ANY' alone or specific ICD-10 codes.")
       }
+
+      any_underlying <- any(underlying_is_any) # a single TRUE/FALSE used below
+
+      # "ANY" contributing codes would ignore the contributing causes, which is an
+      # underlying-only definition. Those are counted by death_other_count().
+      if (any(toupper(trimws(contributing_codes)) %in% "ANY")) {
+        stop("\n\U0001f47f 'ANY' is only allowed for `underlying_codes`, not `contributing_codes`.\n",
+             "To count deaths by their underlying cause alone, use `death_other_count()` or `death_113_count()`.")
+      }
+
+    # Clean and validate ICD codes ----
+      # Clean underlying ICD codes, unless they are "ANY", which is not an ICD-10 code
+      if (!any_underlying) {
+        underlying_codes <- death_icd10_clean(underlying_codes)
+        underlying_codes <- underlying_codes[!is.na(underlying_codes)] # remove NA codes
+
+        if (length(underlying_codes) == 0) {
+          stop("\n\U0001f47f All underlying_codes became NA after cleaning with `death_icd10_clean()`.")
+        }
+      }
+
+      # Clean contributing ICD codes
+      contributing_codes <- death_icd10_clean(contributing_codes)
+      contributing_codes <- contributing_codes[!is.na(contributing_codes)] # remove NA codes
 
       if (length(contributing_codes) == 0) {
         stop("\n\U0001f47f All contributing_codes became NA after cleaning with `death_icd10_clean()`.")
@@ -1483,7 +1556,12 @@ death_multicause_count <- function(ph.data,
 
   # Identify deaths meeting criteria ----
     # Check underlying cause
-    ph.data[, meets_criteria := icd10_tempy %in% underlying_codes]
+    if (any_underlying) {
+      # "ANY" accepts every underlying cause, so every death moves on to the contributing check
+      ph.data[, meets_criteria := TRUE]
+    } else {
+      ph.data[, meets_criteria := icd10_tempy %in% underlying_codes]
+    }
 
     # Check contributing causes (made my brain hurt, but it works!)
     if (contributing_logic == "ANY") {
@@ -1593,16 +1671,25 @@ death_multicause_count <- function(ph.data,
 #' @description
 #' Function to view the "Other" causes of death that are available in RADS (via
 #' [rads.data](https://github.com/PHSKC-APDE/rads.data)) and the ICD-10 codes
-#' that define them. These are causes of death that are NOT included in the
-#' NCHS 113 Causes of Death (see [death_113_count()]) or the CDC death injury
-#' matrix (see [death_injury_matrix_count()]).
+#' that define them. These are causes of death that are NOT available as single
+#' causes in the NCHS 113 Causes of Death (see [death_113_count()]) or the CDC
+#' death injury matrix (see [death_injury_matrix_count()]).
 #'
 #' @details
 #' The `icd10` column summarizes the ICD-10 codes and code ranges for each cause:
 #' - **CDC** and **CDC 113 COD** causes show the codes as the CDC wrote them.
 #' - **DOH** causes list most codes one at a time in the original DOH definitions.
-#'   For readability, rads.data groups them into ranges (e.g., `F11.1-F11.5`) and
-#'   shows a complete set of subcodes as the 3-character code (e.g., `T67`).
+#'   For readability, rads.data groups them into ranges (e.g., `K70.0-K70.4`) and
+#'   shows a complete set of subcodes as the 3-character code (e.g., `F10`).
+#'
+#' **What `source == "CDC 113 COD"` means:** these causes are **not** among the
+#' causes in [death_113()] and are not returned by [death_113_count()]. They
+#' combine detailed causes from [death_113()] into one broader group, e.g.,
+#' `"Influenza/pneumonia"` = `"Influenza"` + `"Pneumonia"`. The combined codes
+#' match the broader NCHS group that contains those detailed causes (e.g.,
+#' "Influenza and pneumonia (J09-J18)"), which [death_113_count()] would
+#' otherwise report as separate rows. `"Cancer"` and `"Heart disease"` (source
+#' `"CDC"`) are broad groups in the same way.
 #'
 #' A 3-character code includes all of its 4-character subcodes (e.g., `X40`
 #' includes `X400` through `X409`) and `F11.1` is the same as `F111`. For the full
@@ -1610,6 +1697,21 @@ death_multicause_count <- function(ph.data,
 #'
 #' Use the names in `cause.of.death` for the `cause` argument of
 #' [death_other_count()], e.g., `cause = death_other()$cause.of.death` for all causes.
+#'
+#' Every cause here is matched against the **underlying** cause of death only.
+#' Causes that also need the contributing causes are in [death_multicause()].
+#'
+#' **Four WA DOH causes were removed in rads.data v1.0.29.** Asking
+#' [death_other_count()] for one of them gives an error naming its replacement:
+#' - `CO_Death`: carbon monoxide deaths are identified by T58 in a contributing
+#'   cause field. Use `death_multicause_count(cause_name = "Carbon Monoxide")`.
+#' - `Opioid_Death`: opioid deaths are identified by T40 codes in a contributing
+#'   cause field. Use `death_multicause_count(cause_name = "Opioid")`.
+#' - `HeatStress_Death`: the DOH definition needs T67 or X30 anywhere on the
+#'   record, between May 1 and September 30, and excludes W92. There is no
+#'   replacement.
+#' - `Drug_Death`: it had the same codes as `"Drug-induced"`. Use
+#'   `death_other_count(cause = "Drug-induced")`.
 #'
 #' @note
 #' This function does not take any arguments
@@ -1778,6 +1880,37 @@ death_other_count <- function(ph.data,
       }
       if(isFALSE(is.character(cause))){
         stop("\n\U0001f47f `cause` must be a character vector with whole or partial keywords for the cause of death of interest.")
+      }
+      # Causes removed in rads.data v1.0.29 ----
+      # Point old code to the replacement instead of the generic 'filtered out' error below.
+      removed_causes <- c(
+        CO_Death = paste0("Carbon monoxide deaths are identified by T58 in a contributing cause field, not by the underlying cause.\n",
+                          "Use `death_multicause_count(cause_name = 'Carbon Monoxide')` instead. ",
+                          "See `death_multicause()` for the definitions split by intent."),
+        Opioid_Death = paste0("Opioid deaths are identified by opioid codes (T40) in a contributing cause field.\n",
+                              "Use `death_multicause_count(cause_name = 'Opioid')` instead."),
+        HeatStress_Death = paste0("Heat stress deaths need T67 or X30 anywhere on the record, which this function cannot check.\n",
+                                  "There is no replacement."),
+        Drug_Death = paste0("It had the same codes as the CDC's Drug-induced' (its extra T40 codes are never an underlying cause).\n",
+                            "Use `cause = 'Drug-induced'` instead.")
+      )
+      available_causes <- unique(rads.data::icd_other_causes_of_death$cause.of.death)
+
+      # Match each `cause` element the same way it is matched to the available causes below
+      for(each_cause in cause){
+        hit_removed <- grep(each_cause, names(removed_causes), value = TRUE, ignore.case = TRUE)
+        if(length(hit_removed) == 0) next # nothing removed matches this element
+
+        removed_msg <- paste0("`", hit_removed, "` is no longer available in `death_other_count()`. ",
+                              removed_causes[hit_removed], collapse = "\n\n")
+
+        if(any(grepl(each_cause, available_causes, ignore.case = TRUE))){
+          # e.g., 'drug' matches the removed 'Drug_Death' AND the available 'Drug-induced', so continue
+          warning("\n\u26A0\ufe0f ", removed_msg)
+        } else {
+          # e.g., 'CO_Death' or 'opioid' would otherwise match nothing
+          stop("\n\U0001f47f ", removed_msg)
+        }
       }
 
     # icdcol ----
