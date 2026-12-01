@@ -36,11 +36,19 @@ The default is \code{NULL}, which means you must specify \code{cause_name} \emph
 appear in the underlying cause of death. Only used if \code{cause_name} is NULL.
 For example, \code{c("X40", "X41", "X42")}.
 
+Use \code{underlying_codes = "ANY"} to accept any underlying cause, so that only
+the \code{contributing_codes} decide whether a death counts. \code{"ANY"} is not case
+sensitive (\code{"any"} and \code{"Any"} also work) and cannot be combined with other
+codes.
+
 The default is \code{NULL}.}
 
 \item{contributing_codes}{an optional character vector of ICD10 codes that must
 appear in the contributing causes of death. Only used if \code{cause_name} is NULL.
 For example, \code{c("T400", "T401")}.
+
+\code{"ANY"} is not allowed here. To count deaths by their underlying cause alone,
+use \code{\link[=death_other_count]{death_other_count()}} or \code{\link[=death_113_count]{death_113_count()}}.
 
 The default is \code{NULL}.}
 
@@ -59,6 +67,10 @@ through \code{record_axis_code_20}.}
 
 \item{contributing_logic}{a character vector of length one. Specifies whether
 ANY or ALL of the \code{contributing_codes} must be present.
+
+When \code{cause_name} is specified, the logic comes from the reference table (see
+the \code{contributing_logic} column of \code{\link[=death_multicause]{death_multicause()}}) and this argument is
+ignored (with a warning if it conflicts with the reference table).
 
 The default is \code{"ANY"}.}
 
@@ -107,6 +119,13 @@ causes.
 
 The function will automatically include "All causes" in addition to your
 specified multicause definition.
+
+\strong{Any underlying cause:} when the underlying codes are \code{"ANY"} (from the
+reference table or \code{underlying_codes = "ANY"}), every underlying cause
+qualifies and only the contributing codes decide whether a death counts. For
+example, \code{cause_name = "Carbon Monoxide"} counts every death with T58 (toxic
+effect of carbon monoxide) in a contributing cause field. See
+\code{\link[=death_multicause]{death_multicause()}} for the carbon monoxide definitions split by intent.
 }
 \examples{
 # Example using reference table definition
@@ -130,6 +149,20 @@ custom_deaths <- death_multicause_count(
   contributing_cols = "record_axis_code"
 )
 
+# Example with any underlying cause: all carbon monoxide deaths
+# (T58 in a contributing cause field, whatever the underlying cause)
+co_deaths <- death_multicause_count(
+  ph.data = deathDT,
+  cause_name = "Carbon Monoxide"
+)
+
+# Same result (labeled "Custom multicause") with custom codes
+co_custom <- death_multicause_count(
+  ph.data = deathDT,
+  underlying_codes = "any",
+  contributing_codes = "T58"
+)
+
 }
 \seealso{
 \itemize{
@@ -138,6 +171,7 @@ custom_deaths <- death_multicause_count(
 \item \code{\link[=death_icd10_clean]{death_icd10_clean()}} for preparing ICD-10 codes for use with all rads death functions
 \item \href{https://github.com/PHSKC-APDE/rads.data/wiki/ICD-10}{ICD-10 wiki} for an introduction to ICD-10 cause of death codes
 \item \code{\link[=age_standardize]{age_standardize()}} for calculating age standardized rates
+\item \code{\link[=complete_counts]{complete_counts()}} for adding zero-count rows for values that never appear in ph.data (e.g., ages with no deaths). This function only adds zero-count rows for values that appear in ph.data.
 \item \code{\link[=death_113_count]{death_113_count()}} for generating CDC NCHS 113 leading causes of death counts
 \item \code{\link[=death_130_count]{death_130_count()}} for generating CDC NCHS 130 causes of infant death counts
 \item \code{\link[=death_injury_matrix_count]{death_injury_matrix_count()}} for generating injury matrix counts

@@ -10,7 +10,24 @@
 death_multicause()
 }
 \value{
-A data.table with unique cause names and a description of what each includes.
+A data.table with one row per multicause death definition and five columns:
+\itemize{
+\item \code{cause_name}: the name to pass to \code{death_multicause_count(cause_name = ...)}
+\item \code{underlying_codes}: comma-separated ICD-10 codes and ranges for the
+underlying cause of death (e.g., \code{"X40-X44, X60-X64, X85, Y10-Y14"}), or
+\code{"ANY"} when the definition accepts any underlying cause
+\item \code{contributing_codes}: comma-separated ICD-10 codes and ranges for the
+contributing causes of death (e.g., \code{"T40.0, T40.1"})
+\item \code{contributing_logic}: whether \code{"ANY"} or \code{"ALL"} of the contributing codes must
+be present. \code{death_multicause_count(cause_name = ...)} applies it automatically.
+\item \code{description}: a plain-language summary of the definition
+}
+
+Codes are shown as originally specified, so a 3-character code includes all
+of its 4-character subcodes (e.g., \code{X40} includes \code{X400} through \code{X409}) and
+\code{T40.0} is the same as \code{T400}. For the full list of expanded 4-character
+codes, along with a plain-language label for each code or range, see
+\code{rads.data::icd10_multicause}.
 }
 \description{
 Function to view the multicause death definitions available in RADS. These are
@@ -23,10 +40,39 @@ Generates a data.table showing the available cause names and their definitions.
 Multicause deaths are those requiring specific combinations of underlying and
 contributing causes. For example, opioid deaths require poisoning as the
 underlying cause AND opioid codes in the contributing causes.
+
+Some definitions accept \strong{any} underlying cause. They show \code{"ANY"} in
+\code{underlying_codes}, so only their contributing codes decide whether a death
+counts. For example, \code{"Carbon Monoxide"} counts every death with T58 (toxic
+effect of carbon monoxide) in a contributing cause field.
+
+The carbon monoxide definitions follow the WA DOH CHAT definition, which splits
+carbon monoxide deaths by the underlying cause:
+\itemize{
+\item \code{"Carbon Monoxide"}: any underlying cause (i.e., all carbon monoxide deaths)
+\item \code{"Carbon Monoxide Unintentional Fire"}: X00-X09
+\item \code{"Carbon Monoxide Unintentional Non-Fire"}: X47
+\item \code{"Carbon Monoxide Intentional"}: X60-Y09, Y35, Y36
+}
+
+CHAT also reports an "Unknown" group: T58 with any other underlying cause.
+To get it, subtract the three groups (which do not overlap) from
+\code{"Carbon Monoxide"}. These definitions replace \code{CO_Death}, which was removed
+from \code{\link[=death_other]{death_other()}} because it ignored the contributing causes.
 }
 \note{
 This function does not take any arguments
 }
+\section{Adding or changing definitions}{
+
+The definitions are stored in \code{rads.data::icd10_multicause}, which is built from
+\code{data-raw/icd_icd10_multicause_raw.csv} in the
+\href{https://github.com/PHSKC-APDE/rads.data}{rads.data} repository. To add or fix a
+definition, edit that CSV (one row per code or range) and re-run
+\code{data-raw/icd_icd10_multicause.R}. No changes to \code{rads} code are needed. The
+header of that script describes each column.
+}
+
 \examples{
 # View available multicause definitions
 available_causes <- death_multicause()

@@ -4,26 +4,65 @@
 \alias{death_other}
 \title{View "Other" Causes of Death available in RADS}
 \source{
-\code{rads.data::icd_other_causes_of_death}
+\code{rads.data::icd_other_causes_of_death_display}
 }
 \usage{
 death_other()
 }
 \value{
-A character vector with the name of each available cause of death.
+A data.table with one row per cause (sorted by cause name) and three columns:
+\code{cause.of.death} (name of the cause), \code{icd10} (the ICD-10 codes and code
+ranges that define the cause), and \code{source} (where the definition came from:
+\code{"CDC"}, \code{"DOH"}, or \code{"CDC 113 COD"}).
 }
 \description{
-Function to view "Other" Causes of Death that are availbe in RADS (via
-\href{https://github.com/PHSKC-APDE/rads.data}{rads.data}). These are causes
-of death that are NOT included in the NCHS 113 Causes of death
-(see \code{\link[=death_113_count]{death_113_count()}} or the CDC death injury matrix (see
-\code{\link[=death_injury_matrix_count]{death_injury_matrix_count()}}.
-
-Generates a character vector with the names of all available causes of death.
+Function to view the "Other" causes of death that are available in RADS (via
+\href{https://github.com/PHSKC-APDE/rads.data}{rads.data}) and the ICD-10 codes
+that define them. These are causes of death that are NOT available as single
+causes in the NCHS 113 Causes of Death (see \code{\link[=death_113_count]{death_113_count()}}) or the CDC
+death injury matrix (see \code{\link[=death_injury_matrix_count]{death_injury_matrix_count()}}).
 }
 \details{
-This function simply returns the unique values of the \code{cause.of.death}
-column from \code{rads.data::icd_other_causes_of_death}.
+The \code{icd10} column summarizes the ICD-10 codes and code ranges for each cause:
+\itemize{
+\item \strong{CDC} and \strong{CDC 113 COD} causes show the codes as the CDC wrote them.
+\item \strong{DOH} causes list most codes one at a time in the original DOH definitions.
+For readability, rads.data groups them into ranges (e.g., \code{K70.0-K70.4}) and
+shows a complete set of subcodes as the 3-character code (e.g., \code{F10}).
+}
+
+\strong{What \code{source == "CDC 113 COD"} means:} these causes are \strong{not} among the
+causes in \code{\link[=death_113]{death_113()}} and are not returned by \code{\link[=death_113_count]{death_113_count()}}. They
+combine detailed causes from \code{\link[=death_113]{death_113()}} into one broader group, e.g.,
+\code{"Influenza/pneumonia"} = \code{"Influenza"} + \code{"Pneumonia"}. The combined codes
+match the broader NCHS group that contains those detailed causes (e.g.,
+"Influenza and pneumonia (J09-J18)"), which \code{\link[=death_113_count]{death_113_count()}} would
+otherwise report as separate rows. \code{"Cancer"} and \code{"Heart disease"} (source
+\code{"CDC"}) are broad groups in the same way.
+
+A 3-character code includes all of its 4-character subcodes (e.g., \code{X40}
+includes \code{X400} through \code{X409}) and \code{F11.1} is the same as \code{F111}. For the full
+list of 4-character codes, see \code{rads.data::icd_other_causes_of_death}.
+
+Use the names in \code{cause.of.death} for the \code{cause} argument of
+\code{\link[=death_other_count]{death_other_count()}}, e.g., \code{cause = death_other()$cause.of.death} for all causes.
+
+Every cause here is matched against the \strong{underlying} cause of death only.
+Causes that also need the contributing causes are in \code{\link[=death_multicause]{death_multicause()}}.
+
+\strong{Four WA DOH causes were removed in rads.data v1.0.29.} Asking
+\code{\link[=death_other_count]{death_other_count()}} for one of them gives an error naming its replacement:
+\itemize{
+\item \code{CO_Death}: carbon monoxide deaths are identified by T58 in a contributing
+cause field. Use \code{death_multicause_count(cause_name = "Carbon Monoxide")}.
+\item \code{Opioid_Death}: opioid deaths are identified by T40 codes in a contributing
+cause field. Use \code{death_multicause_count(cause_name = "Opioid")}.
+\item \code{HeatStress_Death}: the DOH definition needs T67 or X30 anywhere on the
+record, between May 1 and September 30, and excludes W92. There is no
+replacement.
+\item \code{Drug_Death}: it had the same codes as \code{"Drug-induced"}. Use
+\code{death_other_count(cause = "Drug-induced")}.
+}
 }
 \note{
 This function does not take any arguments
@@ -33,9 +72,12 @@ This function does not take any arguments
 blah <- death_other()
 print(blah)
 
+# Names of all available causes, e.g., for death_other_count(cause = ...)
+death_other()$cause.of.death
+
 }
 \references{
-\code{?rads.data::icd_other_causes_of_death}
+\code{?rads.data::icd_other_causes_of_death_display}
 }
 \seealso{
 \itemize{
