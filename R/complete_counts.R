@@ -199,9 +199,11 @@ complete_counts <- function(ph.data,
     }, pairs)
 
     if (length(linked) > 0) {
+      linked_txt <- vapply(linked, paste, character(1), collapse = ' & ')
       warning(paste0(
         "\n\u26A0\ufe0f These key columns have a 1:1 relationship in ", ph.data.name, ":\n",
-        paste0("  - ", vapply(linked, paste, character(1), collapse = ' & '), collapse = "\n"), "\n\n",
+        paste0("  - ", utils::head(linked_txt, 10), collapse = "\n"),
+        if (length(linked_txt) > 10) paste0("\n  ... and ", length(linked_txt) - 10, " more") else '', "\n\n",
         "If one is just another label for the other (e.g., causeid & cause.of.death),\n",
         "the output contains nonsense rows pairing every value of one with every value\n",
         "of the other. Drop one column before running complete_counts() and merge it back afterward.\n",
