@@ -10,17 +10,19 @@
 death_rankable()
 }
 \value{
-A data.table with 52 rows (sorted by cause name) and two columns:
-\code{cause.of.death} (human readable name) and \code{icd10} (the ICD-10 codes and code
-ranges that define the cause).
+A data.table with 52 rows (sorted by cause name) and four columns:
+\code{cause.of.death} (name as in the NCHS manual), \code{alias} (shorter public-facing
+name), \code{cause_category} (high-level grouping), and \code{icd10} (the ICD-10 codes
+and code ranges that define the cause).
 }
 \description{
 Function to view the 52 causes of death that the National Center for Health
 Statistics (NCHS) designates as eligible to be ranked as leading causes of death.
 
-Generates a table with the name of each rankable cause (\code{cause.of.death}) and
-the ICD-10 codes that define it (\code{icd10}). Use it to find the cause names to give
-as the \code{cause} argument in \code{\link[=death_rankable_count]{death_rankable_count()}}.
+Generates a table with the name of each rankable cause (\code{cause.of.death}), a
+shorter public-facing name (\code{alias}), a high-level grouping (\code{cause_category}),
+and the ICD-10 codes that define it (\code{icd10}). Use it to find the cause names to
+give as the \code{cause} argument in \code{\link[=death_rankable_count]{death_rankable_count()}}.
 }
 \details{
 \strong{The 52 rankable causes are related to, but are not a strict subset of, the 113
@@ -51,6 +53,12 @@ includes all of its 4-character subcodes (e.g., \code{X60} includes \code{X600} 
 \code{X609}) and \code{A04.7} is the same as \code{A047}. A leading \code{*} marks codes that the CDC
 flags for terrorism-related causes. For the full list of 4-character codes, see
 \code{rads.data::icd_nchs52rankable}.
+
+The \code{alias} and \code{cause_category} columns are APDE additions, not part of the
+NCHS manual. \code{alias} is a shorter name suited to public-facing products (e.g.,
+"Cancer" for "Malignant neoplasms"). \code{cause_category} is one of 'Chronic
+disease', 'Infectious disease', 'Injury/violence', or 'Other'. Use
+\code{death_rankable_count(..., use_alias = TRUE)} to get counts labeled with them.
 }
 \note{
 This function does not take any arguments

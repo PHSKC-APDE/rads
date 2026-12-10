@@ -512,7 +512,7 @@ pretty_kable(dt9)
 
 `death_rankable_count()` allows the user to get death counts for the 52 causes of death that the CDC's National Center for Health Statistics (NCHS) designates as eligible to be ranked as leading causes of death ([see the `#` symbols in Table B](https://www.cdc.gov/nchs/data/dvs/Part9InstructionManual2020-508.pdf)). To review this list, simply type `death_rankable()` into your R console. You can use the cause names it provides for the `cause` argument of `death_rankable_count()`.
 
-Here is a snapshot of the top 10 rows from `death_rankable()`, which shows each cause and the ICD-10 codes that define it:
+Here is a snapshot of the top 10 rows from `death_rankable()`, which shows each cause, its shorter public-facing alias, a high-level category, and the ICD-10 codes that define it:
 
 ```{r}
 #| echo: false
@@ -531,7 +531,7 @@ A 3-character code includes all of its 4-character subcodes (e.g., `X60` include
 
 Please do not mix up the two lists. Use `death_113_count()` if you want the 113 selected causes and `death_rankable_count()` if you want the 52 rankable causes.
 
-`death_rankable_count()` takes six potential arguments:
+`death_rankable_count()` takes seven potential arguments:
 
 -   `ph.data`: the name of a person level data.table/data.frame of death data with ICD codes.
 -   `cause`: a character vector specifying the causes of death of interest. It is case insensitive and matches partial strings. The default, `NULL`, counts all 52 rankable causes.
@@ -539,6 +539,7 @@ Please do not mix up the two lists. Use `death_113_count()` if you want the 113 
 -   `by`: identifies the variables by which you want to group (a.k.a., stratify) the results.
 -   `ypll_age`: The age in years (an integer) used for calculating Years of Potential Life Lost.
 -   `death_age_col`: Name of the age column used if `ypll_age` is specified.
+-   `use_alias`: when `TRUE`, labels each cause with its shorter public-facing alias (e.g., "Cancer" instead of "Malignant neoplasms") and adds a `cause_category` column. `cause` then matches either the alias or the NCHS name. The default, `FALSE`, uses the NCHS names.
 
 Please refer to the help file for more details.
 
@@ -586,6 +587,26 @@ print(dt11)
 #| echo: false
 dt11[, deaths := format(deaths, big.mark = ',')]
 pretty_kable(dt11)
+```
+
+### example #12: Top 10 rankable causes for 2019-2023, with public-facing names
+
+Repeat example #10 with `use_alias = TRUE` to get labels suited to a public audience, plus each cause's category. The counts are identical.
+
+```{r}
+#| message: false
+#| warning: false
+#| output: false
+dt12 <- death_rankable_count(ph.data = deaths.19_23, use_alias = TRUE)
+dt12 <- dt12[cause.of.death != 'All causes']
+dt12 <- setorder(dt12, -deaths)[1:10]
+print(dt12)
+```
+
+```{r}
+#| echo: false
+dt12[, deaths := format(deaths, big.mark = ',')]
+pretty_kable(dt12)
 ```
 
 # complete_counts(): adding rows for zero deaths
@@ -638,7 +659,7 @@ The message lists the key columns (every column not in `counts`) and how many un
 
 Please refer to the help file for more details.
 
-### example #12: Get life expectancy at birth for residents born 2019-2023, stratified by year
+### example #13: Get life expectancy at birth for residents born 2019-2023, stratified by year
 
 Use `life_table_prep()` to aggregate the age interval specific count of deaths and the average fraction of the interval lived by those who died in that interval, stratified by year of death. **Note**, by default `life_table_prep()` uses the standard age intervals used by the CDC and WA DOH. These intervals can easily be customized if desired. Here we show just the top six rows so you can see the data structure.
 

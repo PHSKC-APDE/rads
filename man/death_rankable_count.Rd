@@ -11,6 +11,7 @@ death_rankable_count(
   by = NULL,
   ypll_age = NULL,
   death_age_col = NULL,
+  use_alias = FALSE,
   ...
 )
 }
@@ -22,6 +23,9 @@ with one person per row and with at least one column of ICD10 death codes.}
 name of the cause(s) of death of interest. It is not case sensitive and you
 can specify it in two ways: 1) \code{cause = c('heart', 'liver')} or 2)
 \code{cause = c("heart|liver")}. Use \code{\link[=death_rankable]{death_rankable()}} to see the cause names.
+
+When \code{use_alias = TRUE}, \code{cause} matches either the NCHS name or the alias,
+e.g., \code{cause = "stroke"} selects "Cerebrovascular diseases".
 
 The default is \code{NULL}, i.e., the function will count all 52 rankable causes.}
 
@@ -55,6 +59,14 @@ specified AND if ph.data lacks a column named \code{age} or \code{chi_age}.
 
 The default is \code{death_age_col = NULL}.}
 
+\item{use_alias}{a logical vector of length one. When \code{TRUE}, the
+\code{cause.of.death} column holds the shorter public-facing alias (e.g., "Cancer"
+instead of "Malignant neoplasms") and a \code{cause_category} column is added (e.g.,
+"Chronic disease"). The counts are identical either way. See \code{\link[=death_rankable]{death_rankable()}}
+for the aliases and categories.
+
+The default is \code{use_alias = FALSE}, which returns the names used by NCHS.}
+
 \item{...}{not used. It exists only so that a \code{causeids} argument, which other
 death functions have, produces an explanation instead of a generic error.}
 }
@@ -63,6 +75,9 @@ Generates a table, sorted by cause name, with two columns, \code{cause.of.death}
 and \code{deaths}. If \code{ypll_age} is specified, a \code{ypll_##} column
 will also be added to the table. Columns in the \code{by}
 argument will also be returned.
+
+If \code{use_alias = TRUE}, \code{cause.of.death} holds the alias, a \code{cause_category}
+column follows it, and the rows are sorted by the alias.
 
 There is no \code{causeid} column because the CDC does not assign ids to the 52
 rankable causes.
@@ -126,6 +141,13 @@ eg2 <- death_rankable_count(ph.data = deathDT,
                             ypll_age = 65,
                             death_age_col = "age")
 head(eg2)
+
+# example 3: public-facing aliases and categories, selected by alias
+eg3 <- death_rankable_count(ph.data = deathDT,
+                            cause = "cancer|stroke",
+                            icdcol = "underlying_cod_code",
+                            use_alias = TRUE)
+head(eg3)
 
 }
 \references{
