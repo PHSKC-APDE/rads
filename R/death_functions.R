@@ -2125,9 +2125,10 @@ death_other_count <- function(ph.data,
 #' Function to view the 52 causes of death that the National Center for Health
 #' Statistics (NCHS) designates as eligible to be ranked as leading causes of death.
 #'
-#' Generates a table with the name of each rankable cause (`cause.of.death`) and
-#' the ICD-10 codes that define it (`icd10`). Use it to find the cause names to give
-#' as the `cause` argument in [death_rankable_count()].
+#' Generates a table with the name of each rankable cause (`cause.of.death`), a
+#' shorter public-facing name (`alias`), a high-level grouping (`cause_category`),
+#' and the ICD-10 codes that define it (`icd10`). Use it to find the cause names to
+#' give as the `cause` argument in [death_rankable_count()].
 #'
 #' @details
 #' **The 52 rankable causes are related to, but are not a strict subset of, the 113
@@ -2157,6 +2158,12 @@ death_other_count <- function(ph.data,
 #' flags for terrorism-related causes. For the full list of 4-character codes, see
 #' `rads.data::icd_nchs52rankable`.
 #'
+#' The `alias` and `cause_category` columns are APDE additions, not part of the
+#' NCHS manual. `alias` is a shorter name suited to public-facing products (e.g.,
+#' "Cancer" for "Malignant neoplasms"). `cause_category` is one of 'Chronic
+#' disease', 'Infectious disease', 'Injury/violence', or 'Other'. Use
+#' `death_rankable_count(..., use_alias = TRUE)` to get counts labeled with them.
+#'
 #' @note
 #' This function does not take any arguments
 #'
@@ -2173,9 +2180,10 @@ death_other_count <- function(ph.data,
 #' - [ICD-10 wiki](https://github.com/PHSKC-APDE/rads.data/wiki/ICD-10) for an introduction to ICD-10 cause of death codes
 #'
 #' @return
-#' A data.table with 52 rows (sorted by cause name) and two columns:
-#' `cause.of.death` (human readable name) and `icd10` (the ICD-10 codes and code
-#' ranges that define the cause).
+#' A data.table with 52 rows (sorted by cause name) and four columns:
+#' `cause.of.death` (name as in the NCHS manual), `alias` (shorter public-facing
+#' name), `cause_category` (high-level grouping), and `icd10` (the ICD-10 codes
+#' and code ranges that define the cause).
 #'
 #' @export
 #'
@@ -2191,7 +2199,7 @@ death_rankable <- function(){
   rankable_ref <- data.table::copy(rads.data::icd_nchs52rankable_raw)
 
   # Use only the 2020 edition of the list (matches death_rankable_count(), see death_xxx_count())
-  rankable_ref <- rankable_ref[version == "2020", list(cause.of.death, icd10)]
+  rankable_ref <- rankable_ref[version == "2020", list(cause.of.death, alias, cause_category, icd10)]
 
   data.table::setorderv(rankable_ref, "cause.of.death")
 
@@ -2241,6 +2249,9 @@ death_rankable <- function(){
 #' can specify it in two ways: 1) `cause = c('heart', 'liver')` or 2)
 #' `cause = c("heart|liver")`. Use [death_rankable()] to see the cause names.
 #'
+#' When `use_alias = TRUE`, `cause` matches either the NCHS name or the alias,
+#' e.g., `cause = "stroke"` selects "Cerebrovascular diseases".
+#'
 #' The default is `NULL`, i.e., the function will count all 52 rankable causes.
 #'
 #' @param icdcol a character vector of length one that specifies the name of the
@@ -2274,6 +2285,14 @@ death_rankable <- function(){
 #'
 #' The default is `death_age_col = NULL`.
 #'
+#' @param use_alias a logical vector of length one. When `TRUE`, the
+#' `cause.of.death` column holds the shorter public-facing alias (e.g., "Cancer"
+#' instead of "Malignant neoplasms") and a `cause_category` column is added (e.g.,
+#' "Chronic disease"). The counts are identical either way. See [death_rankable()]
+#' for the aliases and categories.
+#'
+#' The default is `use_alias = FALSE`, which returns the names used by NCHS.
+#'
 #' @param ... not used. It exists only so that a `causeids` argument, which other
 #' death functions have, produces an explanation instead of a generic error.
 #'
@@ -2295,6 +2314,9 @@ death_rankable <- function(){
 #' and `deaths`. If `ypll_age` is specified, a `ypll_##` column
 #' will also be added to the table. Columns in the `by`
 #' argument will also be returned.
+#'
+#' If `use_alias = TRUE`, `cause.of.death` holds the alias, a `cause_category`
+#' column follows it, and the rows are sorted by the alias.
 #'
 #' There is no `causeid` column because the CDC does not assign ids to the 52
 #' rankable causes.
@@ -2331,12 +2353,20 @@ death_rankable <- function(){
 #'                             death_age_col = "age")
 #' head(eg2)
 #'
+#' # example 3: public-facing aliases and categories, selected by alias
+#' eg3 <- death_rankable_count(ph.data = deathDT,
+#'                             cause = "cancer|stroke",
+#'                             icdcol = "underlying_cod_code",
+#'                             use_alias = TRUE)
+#' head(eg3)
+#'
 death_rankable_count <- function(ph.data,
                                  cause = NULL,
                                  icdcol = "underlying_cod_code",
                                  by = NULL,
                                  ypll_age = NULL,
                                  death_age_col = NULL,
+                                 use_alias = FALSE,
                                  ...){
 
   # Check for arguments that do not exist in this function ----
@@ -2351,7 +2381,35 @@ death_rankable_count <- function(ph.data,
            paste(ifelse(extra_names == "", "<unnamed>", extra_names), collapse = ", "), ".")
     }
 
-  # use the generalized function death_xxx_count()
+  # Validate use_alias ----
+    if (!is.logical(use_alias) || length(use_alias) != 1 || is.na(use_alias)) {
+      stop("\n\U0001f47f `use_alias` must be a single logical value (TRUE or FALSE).")
+    }
+
+  # Translate `cause` keywords when use_alias = TRUE ----
+    # death_xxx_count() only matches keywords against the NCHS names. With aliases on,
+    # users will naturally type alias keywords (e.g., "stroke", "cancer"), so find the
+    # causes whose NCHS name OR alias matches, and hand death_xxx_count() an exact,
+    # regex-escaped pattern for each matching NCHS name.
+    if (use_alias) {
+      rankable_ref <- death_rankable()
+
+      if (!is.null(cause)) {
+        matched <- unique(unlist(lapply(cause, function(i) {
+          rankable_ref$cause.of.death[grepl(i, rankable_ref$cause.of.death, ignore.case = TRUE) |
+                                        grepl(i, rankable_ref$alias, ignore.case = TRUE)]
+        })))
+
+        if (length(matched) == 0) {
+          stop("\n\U0001f47f Your `cause` value(s) filtered out all available causes of death. Please enter new keywords and try again.")
+        }
+
+        # escape regex special characters, e.g., the parentheses in "Assault (homicide)"
+        cause <- paste0("^", gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", matched), "$") # ugly, but it works!
+      }
+    }
+
+  # use the generalized function death_xxx_count() ----
   rankable_countz <- death_xxx_count(ph.data = ph.data,
                                      causeids = extra_args[["causeids"]],
                                      cause = cause,
@@ -2360,6 +2418,22 @@ death_rankable_count <- function(ph.data,
                                      ypll_age = ypll_age,
                                      death_age_col = death_age_col,
                                      nchsnum = 52)
+
+  # Swap in aliases and add cause_category ----
+    # The counts are already final, so this is just relabeling. "All causes" has no
+    # alias, so it keeps its name and gets cause_category = NA.
+    if (use_alias) {
+      rankable_countz <- merge(rankable_countz,
+                               rankable_ref[, list(cause.of.death, alias, cause_category)],
+                               by = "cause.of.death",
+                               all.x = TRUE) # keep "All causes", which has no alias
+      rankable_countz[cause.of.death == "All causes", alias := "All causes"]
+      rankable_countz[, cause.of.death := NULL]
+      data.table::setnames(rankable_countz, "alias", "cause.of.death")
+      data.table::setcolorder(rankable_countz, c("cause.of.death", "cause_category"))
+      data.table::setorderv(rankable_countz, c("cause.of.death", by)) # same sort as death_xxx_count()
+    }
+
   return(rankable_countz)
 }
 
