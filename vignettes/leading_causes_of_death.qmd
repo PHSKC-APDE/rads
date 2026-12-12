@@ -385,7 +385,7 @@ head(infrates[count >= 10])
 pretty_kable(head(infrates[count >= 10]))
 ```
 
-## (6) Identify leading causes based on COUNTS (using random ties method)
+## (6) Identify leading causes based on COUNTS 
 
 ### Non-infant deaths (ages ≥ 1)
 
