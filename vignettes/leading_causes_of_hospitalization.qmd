@@ -76,9 +76,8 @@ For this example, let's use the synthetic data from the [`rads.data`](https://gi
 ```{r}
 #| warning: false
 
-load('c:/temp/synthetic_chars.rda')
+chars <- rads.data::synthetic_chars
 
-chars <- synthetic_chars
 ```
 
 Split off the the chars data that will be used with `rads::chars_injury_matrix_count()`
@@ -254,26 +253,19 @@ When you generated `counts_any` above, there was no guarantee that you had a cou
 ```{r}
 #| warning: false
 
-# Get unique components for creation of dummy table
-category_cause <- unique(counts[, .(cause_category, cause)]) 
+# Keep pairs of cause_category and cause
+category_cause <- unique(counts[, .(cause_category, cause)])
 
-gender_age <- CJ(gender = unique(counts$gender), age = 0:100) 
+# Create a complete table
+counts <- rads::complete_counts(counts[, .(hospitalizations, age, gender, cause)], 
+                                counts = 'hospitalizations')
 
-# Generate the dummy table
-dummy <- merge(category_cause[, constant := 1], 
-               gender_age[, constant := 1], 
-               by = 'constant', # constant will merge all rows
-               all = TRUE, 
-               allow.cartesian = TRUE)[, constant := NULL]
-
-# Merge counts onto the dummy table
-counts <- merge(dummy, 
+# Merge cause category back onto counts
+counts <- merge(category_cause, 
                 counts, 
-                by = c('cause_category', 'cause', 'gender', 'age'),
-                all = TRUE)
+                by = 'cause', 
+                all = T)
 
-# Fill in any NA hospitalization values with 0
-counts[is.na(hospitalizations), hospitalizations := 0]
 ```
 
 ## (4) Merge corresponding population onto the count data
@@ -327,7 +319,7 @@ pretty_kable(head(rates[count >= 10]))
 
 ## (6) Identify leading causes based on COUNTS (unless you work for PHSKC)
 
-:bangbang: Prior to 2023 APDE ranked leading causes based on COUNTS. However, DOH's change to providing truncated ZIP codes inflates the counts because the ZIP codes we use to define the county are known to span into some adjoining counties. Since King County counts are approximations, we therefore rank the causes of hospitalization by RATES when performing our true analyses.
+:bangbang: Prior to 2023 PHSKC APDE ranked leading causes based on COUNTS. However, DOH's change to providing truncated ZIP codes inflates the counts because the ZIP codes we use to define the county are known to span into some adjoining counties. Since King County counts are approximations, we therefore rank the causes of hospitalization by RATES when performing our true analyses.
 
 ```{r}
 #| warning: false
