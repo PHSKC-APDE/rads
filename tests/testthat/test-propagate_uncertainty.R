@@ -276,25 +276,86 @@ test_that("All missing uncertainty data produces appropriate warning", {
   )
 })
 
-test_that("Zero standard errors are handled appropriately", {
+test_that("Zero standard errors are treated as known values, without a warning", {
   dt <- setup_test_data()
   dt[1, comp_se := 0]
 
-  expect_warning(
+  expect_no_warning(
     result <- propagate_uncertainty(
       ph.estimates = dt,
       comp_mean_col = "comp_mean",
       comp_se_col = "comp_se",
       ref_mean_col = "ref_mean",
       ref_se_col = "ref_se",
-      draws = 1000,
+      draws = 10000,
       seed = 123
+    )
+  )
+
+  # All of the row's uncertainty comes from the reference (SE = 1.0)
+  expect_equal(nrow(result), 4)
+  expect_equal(result$contrast_se[1], 1.0, tolerance = 0.05)
+})
+
+test_that("A target with SE = 0 gives constant draws, without a warning", {
+  dt <- data.table(comp = 12, comp_se = 1.5, target = 10, target_se = 0)
+
+  expect_no_warning(
+    result <- propagate_uncertainty(
+      ph.estimates = dt,
+      comp_mean_col = "comp", comp_se_col = "comp_se",
+      ref_mean_col = "target", ref_se_col = "target_se",
+      draws = 50000, seed = 98104
+    )
+  )
+
+  # Subtracting a constant leaves the comparator's SE unchanged
+  expect_equal(result$contrast_se, 1.5, tolerance = 0.02)
+  expect_equal(result$contrast, 2, tolerance = 0.02)
+})
+
+test_that("Normal CIs with a lower bound of 0 or below propagate uncertainty", {
+  # Reproducible example from issue 540: a small proportion, 0.01 [0, 0.03]
+  dt <- data.table(comp = 0.01, comp_lo = 0, comp_hi = 0.03,
+                   ref = 0.05, ref_lo = 0.03, ref_hi = 0.07)
+  expected_se <- sqrt(2 * (0.04 / (2 * qnorm(0.975)))^2) # both CIs are 0.04 wide
+
+  expect_no_warning(
+    result <- propagate_uncertainty(
+      ph.estimates = dt,
+      comp_mean_col = "comp", comp_lower_col = "comp_lo", comp_upper_col = "comp_hi",
+      ref_mean_col = "ref", ref_lower_col = "ref_lo", ref_upper_col = "ref_hi",
+      dist = "normal", draws = 50000, seed = 98104
+    )
+  )
+  expect_equal(result$contrast_se, expected_se, tolerance = 0.02)
+
+  # A negative lower bound, e.g., a difference of -0.5 [-1.2, 0.2]
+  dt_neg <- data.table(comp = -0.5, comp_lo = -1.2, comp_hi = 0.2,
+                       ref = 0, ref_se = 0.1)
+  result_neg <- propagate_uncertainty(
+    ph.estimates = dt_neg,
+    comp_mean_col = "comp", comp_lower_col = "comp_lo", comp_upper_col = "comp_hi",
+    ref_mean_col = "ref", ref_se_col = "ref_se",
+    dist = "normal", draws = 50000, seed = 98104
+  )
+  expected_se_neg <- sqrt((1.4 / (2 * qnorm(0.975)))^2 + 0.1^2)
+  expect_equal(result_neg$contrast_se, expected_se_neg, tolerance = 0.02)
+})
+
+test_that("Lognormal CIs with a lower bound of 0 or below still warn", {
+  dt <- data.table(comp = 0.01, comp_lo = 0, comp_hi = 0.03,
+                   ref = 0.05, ref_lo = 0.03, ref_hi = 0.07)
+
+  expect_warning(
+    propagate_uncertainty(
+      ph.estimates = dt,
+      comp_mean_col = "comp", comp_lower_col = "comp_lo", comp_upper_col = "comp_hi",
+      ref_mean_col = "ref", ref_lower_col = "ref_lo", ref_upper_col = "ref_hi",
+      dist = "lognormal", draws = 1000, seed = 98104
     ),
     "insufficient uncertainty information"
   )
-
-  # Should still return a result
-  expect_equal(nrow(result), 4)
 })
 
 test_that("Extremely wide confidence intervals work", {

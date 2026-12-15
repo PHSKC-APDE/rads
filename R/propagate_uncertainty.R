@@ -103,6 +103,13 @@
 #' standard error is an approximation at best (e.g., the Fay-Feuer method used
 #' with age-standardized rates).
 #'
+#' With `dist = "normal"`, confidence bounds may be zero or negative. With
+#' `dist = "lognormal"`, both bounds must be positive.
+#'
+#' An SE of exactly 0 (with no usable CI) is treated as a known value with no
+#' uncertainty, such as a target: its draws are constant and no warning is
+#' given.
+#'
 #' **Distribution Choice:**
 #' Choose based on the ORIGINAL INPUT estimates you're comparing, not the contrast:
 #'
@@ -515,10 +522,13 @@ propagate_uncertainty <- function(
         }
       }
 
-      # Use CI if no valid SE
+      # Use CI if no valid SE.
+      # Bounds <= 0 are only a problem for "lognormal", which takes their log
+      # for "normal" they are valid (e.g., a small proportion like 0.01 [0, 0.03])
       else if (!is.null(lower) && !is.null(upper) &&
                !is.na(lower) && !is.na(upper) &&
-               lower > 0 && upper > lower) {
+               upper > lower &&
+               (dist_type == "normal" || lower > 0)) {
 
         if (dist_type == "normal") {
           # Back-calculate SE from CI width
@@ -529,6 +539,12 @@ propagate_uncertainty <- function(
           est_selog <- (log(upper) - log(lower)) / (2 * zscore)
           return(stats::rlnorm(draws, meanlog = log(mu), sdlog = est_selog))
         }
+      }
+
+      # SE == 0 (and no usable CI) means a known value with no uncertainty, like a
+      # a national target. Constant draws are correct, so no warning.
+      if (!is.null(se) && !is.na(se) && se == 0) {
+        return(rep(mu, draws))
       }
 
       # If we get here, then there is a problem with our uncertainty data
