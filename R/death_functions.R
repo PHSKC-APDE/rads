@@ -2401,7 +2401,7 @@ death_rankable_count <- function(ph.data,
         })))
 
         if (length(matched) == 0) {
-          stop("\n\U0001f47f Your `cause` value(s) filtered out all available causes of death. Please enter new keywords and try again.")
+          stop("\n\U0001f47f Your `cause` value(s) filtered out all available causes of death.\nPlease refer to rads::death_rankable() for valid keywords and try again.")
         }
 
         # escape regex special characters, e.g., the parentheses in "Assault (homicide)"
