@@ -830,10 +830,16 @@ library(data.table)
   # death_rankable() tests ----
   test_that("Check that death_rankable() exists, is the right type, and has the 52 rankable causes ...", {
     expect_true(inherits(rankable_view, 'data.table'))
-    expect_identical(names(rankable_view), c('cause.of.death', 'icd10'))
+    expect_identical(names(rankable_view), c('cause.of.death', 'alias', 'cause_category', 'icd10'))
     expect_equal(nrow(rankable_view), 52L)
     expect_equal(data.table::uniqueN(rankable_view$cause.of.death), 52L)
     expect_false(anyNA(rankable_view))
+  })
+
+  test_that("death_rankable() has a unique alias and a valid cause_category for every cause", {
+    expect_equal(data.table::uniqueN(rankable_view$alias), 52L)
+    expect_true(all(rankable_view$cause_category %in%
+                      c("Chronic disease", "Infectious disease", "Injury/violence", "Other")))
   })
 
   test_that("death_rankable() has no causeid because the CDC does not assign one", {
@@ -951,6 +957,60 @@ library(data.table)
     expect_complete_table(res, c("race", "cause.of.death"), "deaths") # in helpers.R
     expect_identical(res[race == "Multiple" & cause.of.death == "Diabetes mellitus"]$deaths, 0L)
     expect_false("causeid" %in% names(res))
+  })
+
+  # death_rankable_count(use_alias = TRUE) ----
+  test_that("use_alias = FALSE is the default and does not change the output", {
+    expect_identical(death_rankable_count(ph.data = deathRank, icdcol = "underlying_cod_code", use_alias = FALSE),
+                     rankable_all)
+  })
+
+  test_that("use_alias = TRUE relabels causes, adds cause_category, and keeps the counts", {
+    res <- death_rankable_count(ph.data = deathRank, icdcol = "underlying_cod_code", use_alias = TRUE)
+    ref <- death_rankable()
+
+    expect_identical(names(res), c('cause.of.death', 'cause_category', 'deaths'))
+    expect_identical(nrow(res), nrow(rankable_all))
+    expect_true(all(res$cause.of.death %in% c("All causes", ref$alias)))
+
+    # "All causes" keeps its name
+    expect_identical(res[cause.of.death == "All causes"]$deaths, nrow(deathRank))
+
+    # same counts, just relabeled
+    expect_identical(res[cause.of.death == "Cancer"]$deaths,
+                     rankable_all[cause.of.death == "Malignant neoplasms"]$deaths)
+    expect_identical(sum(res$deaths), sum(rankable_all$deaths))
+
+    # sorted by the alias
+    sorted_names <- data.table::setorderv(data.table::copy(res), "cause.of.death")$cause.of.death
+    expect_identical(res$cause.of.death, sorted_names)
+  })
+
+  test_that("use_alias = TRUE lets `cause` match the alias or the NCHS name", {
+    by_alias <- death_rankable_count(ph.data = deathRank, cause = "stroke|cancer",
+                                     icdcol = "underlying_cod_code", use_alias = TRUE)
+    by_name <- death_rankable_count(ph.data = deathRank, cause = c("cerebrovascular", "MALIGNANT"),
+                                    icdcol = "underlying_cod_code", use_alias = TRUE)
+    expect_identical(by_alias, by_name)
+    expect_identical(sort(by_alias$cause.of.death), c("All causes", "Cancer", "Stroke"))
+
+    # names with regex special characters, e.g., parentheses, are matched exactly
+    homicide <- death_rankable_count(ph.data = deathRank, cause = "homicide",
+                                     icdcol = "underlying_cod_code", use_alias = TRUE)
+    expect_identical(sort(homicide$cause.of.death), c("All causes", "Homicide"))
+
+    # the default still only matches the NCHS names
+    expect_error(death_rankable_count(ph.data = deathRank, cause = "stroke", icdcol = "underlying_cod_code"),
+                 "filtered out all available causes")
+    expect_error(death_rankable_count(ph.data = deathRank, cause = "no such cause",
+                                      icdcol = "underlying_cod_code", use_alias = TRUE),
+                 "filtered out all available causes")
+  })
+
+  test_that("use_alias must be TRUE or FALSE", {
+    expect_error(death_rankable_count(ph.data = deathRank, use_alias = "yes"), "single logical")
+    expect_error(death_rankable_count(ph.data = deathRank, use_alias = NA), "single logical")
+    expect_error(death_rankable_count(ph.data = deathRank, use_alias = c(TRUE, FALSE)), "single logical")
   })
 
 # Check death_injury_matrix ----
