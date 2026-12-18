@@ -164,6 +164,13 @@ This is appropriate when confidence intervals are calculated directly and the
 standard error is an approximation at best (e.g., the Fay-Feuer method used
 with age-standardized rates).
 
+With \code{dist = "normal"}, confidence bounds may be zero or negative. With
+\code{dist = "lognormal"}, both bounds must be positive.
+
+An SE of exactly 0 (with no usable CI) is treated as a known value with no
+uncertainty, such as a target: its draws are constant and no warning is
+given.
+
 \strong{Distribution Choice:}
 Choose based on the ORIGINAL INPUT estimates you're comparing, not the contrast:
 
