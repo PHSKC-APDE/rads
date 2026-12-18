@@ -6,7 +6,7 @@ format:
   gfm:
     prefer-html: false
 vignette: >
-  %\VignetteIndexEntry{Leading Causes of Death}
+  %\VignetteIndexEntry{Leading Causes of Hospitalization}
   %\VignetteEngine{quarto::html}
   %\VignetteEncoding{UTF-8}
   %\VignetteDepends{knitr}
