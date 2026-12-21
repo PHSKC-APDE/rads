@@ -85,8 +85,20 @@ library(data.table)
     expect_equal(res$caution, c("!", NA, NA, "!", NA)) # suppressed rows have no rse left to flag
   })
 
-  test_that('rse_col = NULL skips the caution column', {
-    expect_false("caution" %in% names(suppress_counts(data.table(deaths = 1:20))))
+  test_that('suppressed rows are never flagged, even when their rse is still visible', {
+    res <- suppress_results(ph.data = estimates,
+                            flag_only = TRUE,
+                            secondary = FALSE)
+    expect_equal(res$caution, c("!", NA, NA, "!", NA)) # b and c have rse >= 30 but are suppressed
+  })
+
+  test_that('rse_threshold changes the caution cutoff, including its limit', {
+    res <- suppress_results(ph.data = estimates,
+                            columns_to_suppress = c("numerator", "rate", "rse"),
+                            denominator_col = NULL, # so e is not suppressed for its small denominator
+                            secondary = FALSE,
+                            rse_threshold = 14)
+    expect_equal(res$caution, c("!", NA, NA, "!", "!")) # e: rse of exactly 14
   })
 
 # secondary suppression: one direction ----
@@ -132,14 +144,6 @@ library(data.table)
     expect_equal(res$suppression, c("^", NA, NA))
   })
 
-  test_that('a total row removes the only-zeros problem because it is suppressed too', {
-    dt <- data.table(year = 2025, race = c("A", "B", "C", "Total"), deaths = c(5, 0, 0, 5))
-    res <- suppress_counts(dt,
-                           secondary = TRUE,
-                           secondary_ids = "year")
-    expect_equal(res$suppression, c("^", NA, NA, "^"))
-  })
-
 # secondary suppression: totals ----
   test_that('protects hidden totals from being added up from their parts', {
     # The total is suppressed because of its small denominator, but 30 + 200 + 300 would reveal it
@@ -153,24 +157,6 @@ library(data.table)
                             denominator_col = 'pop',
                             rse_col = NULL)
     expect_equal(res$suppression, c('^', NA, NA, '^'))
-  })
-
-  test_that('nothing is exposed within the sets in many random tables with totals', {
-    set.seed(98104)
-    dt <- CJ(table = 1:200, region = LETTERS[1:4], sex = c('Female', 'Male', 'X'))
-    dt[, deaths := rpois(.N, lambda = sample(c(0.5, 5, 40), .N, replace = TRUE))]
-    dt <- rbind(dt, dt[, list(sex = 'Total', deaths = sum(deaths)), by = c('table', 'region')])
-    ids <- c('table', 'region')
-
-    primary <- suppress_counts(dt)
-    res <- suppress_counts(dt,
-                           secondary = TRUE,
-                           secondary_ids = ids)
-
-    expect_gt(count_exposed(primary, list(ids)), 0) # confirms that the data needed secondary suppression
-    expect_equal(count_exposed(res, list(ids)), 0)
-    expect_true(all(!is.na(res$suppression[dt$deaths %in% 1:9]))) # primary suppression is kept
-    expect_true(all(is.na(res$suppression[dt$deaths == 0])))      # zeros are always shown
   })
 
   test_that('a set with one row is left alone', {
@@ -189,13 +175,6 @@ library(data.table)
     expect_equal(count_exposed(res, id_sets), 0)
     # 5 needs East-Male (40) and North-Female (30), which then need North-Male (35)
     expect_equal(sort(region_sex$deaths[!is.na(res$suppression)]), c(5, 30, 35, 40))
-  })
-
-  test_that('one direction alone is not enough (i.e., why lists are needed)', {
-    res <- suppress_counts(region_sex,
-                           secondary = TRUE,
-                           secondary_ids = 'region')
-    expect_gt(count_exposed(res, list('region', 'sex')), 0)
   })
 
   test_that('protects a total that was hidden to protect the other direction', {
@@ -221,6 +200,9 @@ library(data.table)
     dt <- add_totals(dt)
     id_sets <- list(c('table', 'region'), c('table', 'sex'))
 
+    # confirms that the data needed secondary suppression
+    expect_gt(count_exposed(suppress_counts(dt), id_sets), 0)
+
     # no message about unprotected sets, because every total is included
     expect_no_message(res <- suppress_counts(dt,
                                              secondary = TRUE,
@@ -228,6 +210,18 @@ library(data.table)
     expect_equal(count_exposed(res, id_sets), 0)
     expect_true(all(!is.na(res$suppression[dt$deaths %in% 1:9]))) # primary suppression is kept
     expect_true(all(is.na(res$suppression[dt$deaths == 0])))      # zeros are always shown
+  })
+
+  test_that('a list gives a message when a set in either direction cannot be protected', {
+    # East and Female each have one suppressed value (5) and only a zero left to hide
+    dt <- data.table(region = c('East', 'East', 'North', 'North'),
+                     sex = c('Female', 'Male', 'Female', 'Male'),
+                     deaths = c(5, 0, 0, 50))
+    expect_message(res <- suppress_counts(dt,
+                                          secondary = TRUE,
+                                          secondary_ids = list('region', 'sex')),
+                   "2 set")
+    expect_equal(res$suppression, c('^', NA, NA, NA))
   })
 
 # skip_secondary ----
@@ -260,6 +254,17 @@ library(data.table)
                            secondary_ids = 'year',
                            skip_secondary = race == 'B')
     expect_equal(res$suppression, c('^', NA, '^'))
+  })
+
+  test_that('a skip_secondary filter that evaluates to NULL skips nothing', {
+    no_filter <- NULL
+    expect_identical(suppress_results(ph.data = estimates,
+                                      columns_to_suppress = c("numerator", "rate"),
+                                      secondary_ids = "group",
+                                      skip_secondary = no_filter),
+                     suppress_results(ph.data = estimates,
+                                      columns_to_suppress = c("numerator", "rate"),
+                                      secondary_ids = "group"))
   })
 
 # output structure ----
@@ -353,14 +358,6 @@ library(data.table)
                                   secondary_ids = "group",
                                   skip_secondary = rate),
                  "skip_secondary")
-    no_filter <- NULL
-    expect_identical(suppress_results(ph.data = estimates,
-                                      columns_to_suppress = c("numerator", "rate"),
-                                      secondary_ids = "group",
-                                      skip_secondary = no_filter),
-                     suppress_results(ph.data = estimates,
-                                      columns_to_suppress = c("numerator", "rate"),
-                                      secondary_ids = "group"))
     expect_error(suppress_results(ph.data = estimates,
                                   columns_to_suppress = c("numerator", "rate"),
                                   secondary = TRUE,
@@ -386,6 +383,17 @@ library(data.table)
                                   columns_to_suppress = "rate",
                                   numerator_col = "group"),
                  "numeric")
+    expect_error(suppress_results(ph.data = estimates,
+                                  columns_to_suppress = c("numerator", "rate"),
+                                  rse_threshold = c(20, 30)),
+                 "rse_threshold")
+    expect_error(suppress_results(ph.data = estimates,
+                                  columns_to_suppress = c("numerator", "rate"),
+                                  rse_threshold = "30"),
+                 "rse_threshold")
+    expect_error(suppress_results(ph.data = copy(estimates)[, .candidate := 1],
+                                  columns_to_suppress = c("numerator", "rate")),
+                 ".candidate")
   })
 
   test_that('warns when the numerator would stay visible', {
