@@ -14,7 +14,8 @@ suppress_results(
   flag_only = FALSE,
   numerator_col = "numerator",
   denominator_col = "denominator",
-  rse_col = "rse"
+  rse_col = "rse",
+  rse_threshold = 30
 )
 }
 \arguments{
@@ -82,6 +83,12 @@ column. The name of the relative standard error column, as a percent (e.g., \cod
 not \code{0.3}).
 
 The default is \code{rse_col = "rse"}.}
+
+\item{rse_threshold}{Numeric vector of length 1. Rows with a relative standard
+error at or above this percent are flagged in the \code{caution} column. Ignored when
+\code{rse_col = NULL}.
+
+The default is \code{rse_threshold = 30}.}
 }
 \value{
 A data.table with the rows and columns of \code{ph.data}, in the same order, plus
@@ -134,7 +141,7 @@ published ratio and its reference rate can reveal a suppressed rate.
 }
 
 \strong{Caution flag:} rows that are not suppressed and have a relative standard error
-of 30\% or more, or a numerator of zero.
+at or above \code{rse_threshold} (30\% by default), or a numerator of zero.
 }
 \examples{
 library(data.table)

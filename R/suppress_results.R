@@ -64,6 +64,11 @@
 #' not `0.3`).
 #'
 #' The default is `rse_col = "rse"`.
+#' @param rse_threshold Numeric vector of length 1. Rows with a relative standard
+#' error at or above this percent are flagged in the `caution` column. Ignored when
+#' `rse_col = NULL`.
+#'
+#' The default is `rse_threshold = 30`.
 #'
 #' @details
 #' **Why secondary suppression?** If a table shows 105 deaths in total and 100 among
@@ -102,7 +107,7 @@
 #'    published ratio and its reference rate can reveal a suppressed rate.
 #'
 #' **Caution flag:** rows that are not suppressed and have a relative standard error
-#' of 30% or more, or a numerator of zero.
+#' at or above `rse_threshold` (30% by default), or a numerator of zero.
 #'
 #' @return A data.table with the rows and columns of `ph.data`, in the same order, plus
 #' `suppression` (`'^'` or `NA`) and, unless `rse_col = NULL`, `caution` (`'!'` or `NA`).
@@ -155,7 +160,8 @@ suppress_results <- function(ph.data,
                              flag_only = FALSE,
                              numerator_col = 'numerator',
                              denominator_col = 'denominator',
-                             rse_col = 'rse') {
+                             rse_col = 'rse',
+                             rse_threshold = 30) {
   # Capture the skip_secondary filter before anything evaluates it ----
   skip_filter <- substitute(skip_secondary)
 
@@ -203,6 +209,11 @@ suppress_results <- function(ph.data,
   check_numeric_col(numerator_col, 'numerator_col')
   if (!is.null(denominator_col)) check_numeric_col(denominator_col, 'denominator_col')
   if (!is.null(rse_col)) check_numeric_col(rse_col, 'rse_col')
+
+  ## rse_threshold ----
+  if (!is.numeric(rse_threshold) || length(rse_threshold) != 1 || is.na(rse_threshold) || rse_threshold <= 0) {
+    stop("\n\U1F6D1 `rse_threshold` must be a single positive number, as a percent, e.g., 30.")
+  }
 
   ## columns_to_suppress ----
   if (isFALSE(flag_only)) {
@@ -338,7 +349,7 @@ suppress_results <- function(ph.data,
   # a caution flag on a hidden estimate has nothing to warn about
   if (!is.null(rse_col)) {
     results[, caution := NA_character_]
-    results[is.na(suppression) & (get(rse_col) >= 30 | get(numerator_col) == 0), caution := '!']
+    results[is.na(suppression) & (get(rse_col) >= rse_threshold | get(numerator_col) == 0), caution := '!']
   }
 
   # Return object ----
