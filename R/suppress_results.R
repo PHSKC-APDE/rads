@@ -344,18 +344,15 @@ suppress_results <- function(ph.data,
     results[suppression == '^', (columns_to_suppress) := NA]
   }
 
-  # Caution flag for low reliability ----
+  # Caution flag for low reliability (low RSE) ----
   # Suppressed rows are never flagged, whether or not their values were set to NA, because
-  # a caution flag on a hidden estimate has nothing to warn about
+  # a caution flag on a hidden estimate has nothing to warn about. Nonsensical.
   if (!is.null(rse_col)) {
     results[, caution := NA_character_]
     results[is.na(suppression) & (get(rse_col) >= rse_threshold | get(numerator_col) == 0), caution := '!']
   }
 
   # Return object ----
-  # Drop the index that data.table automatically adds when subsetting on `suppression`,
-  # so it doesn't show up when the result is printed
-  data.table::setindex(results, NULL)
   return(results[])
 }
 
