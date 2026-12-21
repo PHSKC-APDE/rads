@@ -628,85 +628,128 @@ This function is useful when you need to extract the right hand portions of stri
 
 `suppress_results()` hides small numbers before results are shared, and flags estimates that are unreliable (have a high `rse`). Suppressed rows are marked `suppression = '^'` and unreliable rows are marked `caution = '!'`. By default, it expects the `numerator`, `denominator`, and `rse` columns that `calc()` returns.
 
-### Primary suppression and caution flags
+### Create synthetic estimates 
 
-Rows with a numerator (or denominator) from 1 to 9 are suppressed, and the columns in `columns_to_suppress` are set to `NA`. Rows that are not suppressed but have a relative standard error of 30% or more (change this with `rse_threshold`) are flagged with `caution`.
+The three examples below use the same table of deaths by region and race, including totals. Each example changes only `secondary` and `secondary_ids`, so you can see what each step adds.
 
 ```{r}
 #| echo: true
 #| results: 'hide'
-est <- data.table(race = c('AIAN', 'Asian', 'Black', 'White'),
-                  numerator = c(10, 4, 55, 120),
-                  denominator = c(800, 3000, 2500, 9000))
-est[, rate := round2(100000 * numerator / denominator, 1)]
-est[, rse := round2(100 / sqrt(numerator), 1)] # RSE of a Poisson count, as a percent
+est <- data.table(
+  region = factor(rep(c('East', 'West', 'Total'), each = 4), 
+                  levels = c('East', 'West', 'Total')),
+  race = factor(rep(c('AIAN', 'Asian', 'White', 'Total'), 3), 
+                levels = c('AIAN', 'Asian', 'White', 'Total')),
+  numerator = c(10, 4, 120, 134,
+                25, 60, 200, 285,
+                35, 64, 320, 419),
+  denominator = c(800, 3000, 9000, 12800,
+                  1500, 6000, 15000, 22500,
+                  2300, 9000, 24000, 35300))
+est[, rate := round2(1000 * numerator / denominator, 1)] # rate per 1,000
+est[, rse := round2(100 / sqrt(numerator), 1)]           # RSE of a Poisson count, as a percent
 
-res <- suppress_results(ph.data = est,
-                        columns_to_suppress = c('numerator', 'rate', 'rse'),
-                        suppress_range = c(1, 9),
-                        secondary = FALSE,
-                        rse_threshold = 30)
-res
+# Show the numerators with regions as rows and races as columns
+show_numerators <- function(dt) {
+  dcast(dt, region ~ race, value.var = 'numerator')
+}
+show_numerators(est)
 ```
 
 ```{r}
 #| echo: false
-pretty_kable(res)
+pretty_kable(show_numerators(est))
 ```
 
-Asian is suppressed because of its 4 deaths. AIAN is shown, but its RSE of 31.6% earns a caution flag.
+### Primary suppression and caution flags
+
+Rows with a numerator (or denominator) in `suppress_range` are suppressed, and the columns in `columns_to_suppress` are set to `NA`. Rows that are not suppressed but have a relative standard error at or above `rse_threshold` are flagged with `caution`.
+
+```{r}
+#| echo: true
+#| results: 'hide'
+res1 <- suppress_results(ph.data = est,
+                         columns_to_suppress = c('numerator', 'rate', 'rse'),
+                         suppress_range = c(1, 9),
+                         secondary = FALSE,
+                         numerator_col = 'numerator',
+                         denominator_col = 'denominator',
+                         rse_col = 'rse',
+                         rse_threshold = 30)
+res1
+```
+
+```{r}
+#| echo: false
+pretty_kable(res1)
+```
+
+Asian in East is suppressed because of its 4 deaths. AIAN in East is shown, but its RSE of 31.6% gives it a caution flag.
+
+But hiding the 4 is not enough. East's total (134) minus AIAN (10) and White (120) gives away the 4:
+
+```{r}
+#| echo: true
+#| results: 'hide'
+show_numerators(res1)
+```
+
+```{r}
+#| echo: false
+pretty_kable(show_numerators(res1))
+```
 
 ### Secondary suppression
 
-Hiding one small number is not always enough. In the table below, East has 5 deaths among females. If we hide them but publish East's total (45) and its male deaths (40), anyone can work out that 45 - 40 = 5. Secondary suppression hides a second value so that the first can't be found by subtraction.
-
-`secondary_ids` says which rows add up to the same total. Here, the sexes add up to a total within each region, so we use `secondary_ids = 'region'`.
+Secondary suppression hides a second value so that the first can't be found by subtraction. `secondary_ids` states which rows add up to the same total. Here, the races add up to a total within each region, so we use `secondary_ids = 'region'`.
 
 ```{r}
 #| echo: true
 #| results: 'hide'
-dt <- data.table(region = rep(c('East', 'North', 'Total'), each = 3),
-                 sex = rep(c('Female', 'Male', 'Total'), 3),
-                 deaths = c(5, 40, 45, 30, 35, 65, 35, 75, 110))
-
-res <- suppress_results(ph.data = dt,
-                        columns_to_suppress = 'deaths',
-                        secondary_ids = 'region',
-                        numerator_col = 'deaths',
-                        denominator_col = NULL,
-                        rse_col = NULL)
-dcast(res, region ~ sex, value.var = 'deaths')
+res2 <- suppress_results(ph.data = est,
+                         columns_to_suppress = c('numerator', 'rate', 'rse'),
+                         suppress_range = c(1, 9),
+                         secondary = TRUE,
+                         secondary_ids = 'region',
+                         numerator_col = 'numerator',
+                         denominator_col = 'denominator',
+                         rse_col = 'rse',
+                         rse_threshold = 30)
+show_numerators(res2)
 ```
 
 ```{r}
 #| echo: false
-pretty_kable(dcast(res, region ~ sex, value.var = 'deaths'))
+pretty_kable(show_numerators(res2))
 ```
 
-East is now protected: both its female and male deaths are hidden. But look down the Female column: 35 - 30 = 5, so the hidden value can still be found.
+AIAN in East, the smallest other value in East, is now suppressed too, so East is protected. (It also loses its caution flag, because suppressed rows are never flagged.) But now look at the bottom of the Asian column: the total (64) minus West (60) still gives away the 4.
 
 ### Secondary suppression in more than one direction
 
-This table adds up two ways: the sexes add up within each region, and the regions add up within each sex. To protect both, give `secondary_ids` a list.
+This table adds up two ways: the races add up within each region, and the regions add up within each race. To protect both, give `secondary_ids` a list.
 
 ```{r}
 #| echo: true
 #| results: 'hide'
-res <- suppress_results(ph.data = dt,
-                        columns_to_suppress = 'deaths',
-                        secondary_ids = list('region', 'sex'),
-                        numerator_col = 'deaths',
-                        denominator_col = NULL,
-                        rse_col = NULL)
-dcast(res, region ~ sex, value.var = 'deaths')
+res3 <- suppress_results(ph.data = est,
+                         columns_to_suppress = c('numerator', 'rate', 'rse'),
+                         suppress_range = c(1, 9),
+                         secondary = TRUE,
+                         secondary_ids = list('region', 'race'),
+                         numerator_col = 'numerator',
+                         denominator_col = 'denominator',
+                         rse_col = 'rse',
+                         rse_threshold = 30)
+show_numerators(res3)
 ```
 
 ```{r}
 #| echo: false
-pretty_kable(dcast(res, region ~ sex, value.var = 'deaths'))
+pretty_kable(show_numerators(res3))
 ```
 
-Now no hidden value can be found by adding or subtracting within a row or a column.
+West's Asian deaths (60) are hidden to protect the Asian column, and West's AIAN deaths (25) are hidden to protect the AIAN column. Now no hidden value can be found by adding or subtracting within a row or a column.
 
 A few tips:
 
