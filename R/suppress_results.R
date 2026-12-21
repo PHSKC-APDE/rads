@@ -15,8 +15,8 @@
 #' suppressed rows. Include every column that could reveal the numerator (e.g.,
 #' the numerator itself, the rate, and its confidence interval). Required unless
 #' `flag_only = TRUE`.
-#' @param suppress_range Integer vector of length 2. The minimum and maximum
-#' numerator (or denominator) to suppress.
+#' @param suppress_range Numeric vector of two whole numbers. The minimum and
+#' maximum numerator (or denominator) to suppress.
 #'
 #' The default is `suppress_range = c(1, 9)`.
 #' @param secondary Logical vector of length 1. Should secondary suppression be
@@ -87,8 +87,9 @@
 #' exposed again. If all the other numbers are zero, nothing more is hidden and you
 #' will get a message.
 #'
-#' **Missing numerators** (`NA`) are never suppressed, and are not counted as hidden
-#' values.
+#' **Missing numerators** (`NA`) never trigger suppression themselves and are never
+#' picked for secondary suppression. A row with a missing numerator can still be
+#' suppressed because of a small denominator.
 #'
 #' **Limitations**
 #'  - It only protects against subtraction within the sets defined by `secondary_ids`.
@@ -100,7 +101,8 @@
 #'  - Suppress estimates *before* calculating ratios, differences, etc. Otherwise, a
 #'    published ratio and its reference rate can reveal a suppressed rate.
 #'
-#' **Caution flag:** rows with a relative standard error of 30% or more, or a numerator of zero.
+#' **Caution flag:** rows that are not suppressed and have a relative standard error
+#' of 30% or more, or a numerator of zero.
 #'
 #' @return A data.table with the rows and columns of `ph.data`, in the same order, plus
 #' `suppression` (`'^'` or `NA`) and, unless `rse_col = NULL`, `caution` (`'!'` or `NA`).
@@ -175,6 +177,15 @@ suppress_results <- function(ph.data,
   if (!is.numeric(suppress_range) || length(suppress_range) != 2 || anyNA(suppress_range) ||
       any(suppress_range %% 1 != 0) || suppress_range[1] < 0 || suppress_range[1] > suppress_range[2]) {
     stop("\n\U1F6D1 `suppress_range` must be two non-negative integers, smallest first, e.g., c(1, 9).")
+  }
+
+  ## working column names ----
+  # These temporary columns are created and then dropped, so a column in ph.data with the
+  # same name would be silently overwritten and lost
+  working_cols <- intersect(c('.use_row', '.exposed', '.candidate'), names(ph.data))
+  if (length(working_cols) > 0) {
+    stop("\n\U1F6D1 `ph.data` cannot have columns with these names, which are used internally: ",
+         paste(working_cols, collapse = ', '), '. Please rename them.')
   }
 
   ## numerator_col, denominator_col, & rse_col ----
@@ -323,13 +334,17 @@ suppress_results <- function(ph.data,
   }
 
   # Caution flag for low reliability ----
-  # After suppression, so suppressed rows are not flagged when their RSE was also set to NA
+  # Suppressed rows are never flagged, whether or not their values were set to NA, because
+  # a caution flag on a hidden estimate has nothing to warn about
   if (!is.null(rse_col)) {
     results[, caution := NA_character_]
-    results[get(rse_col) >= 30 | get(numerator_col) == 0, caution := '!']
+    results[is.na(suppression) & (get(rse_col) >= 30 | get(numerator_col) == 0), caution := '!']
   }
 
   # Return object ----
+  # Drop the index that data.table automatically adds when subsetting on `suppression`,
+  # so it doesn't show up when the result is printed
+  data.table::setindex(results, NULL)
   return(results[])
 }
 

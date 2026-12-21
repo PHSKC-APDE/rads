@@ -26,8 +26,8 @@ suppressed rows. Include every column that could reveal the numerator (e.g.,
 the numerator itself, the rate, and its confidence interval). Required unless
 \code{flag_only = TRUE}.}
 
-\item{suppress_range}{Integer vector of length 2. The minimum and maximum
-numerator (or denominator) to suppress.
+\item{suppress_range}{Numeric vector of two whole numbers. The minimum and
+maximum numerator (or denominator) to suppress.
 
 The default is \code{suppress_range = c(1, 9)}.}
 
@@ -117,8 +117,9 @@ zeros, so a hidden zero may be easy to guess, and then the first number is
 exposed again. If all the other numbers are zero, nothing more is hidden and you
 will get a message.
 
-\strong{Missing numerators} (\code{NA}) are never suppressed, and are not counted as hidden
-values.
+\strong{Missing numerators} (\code{NA}) never trigger suppression themselves and are never
+picked for secondary suppression. A row with a missing numerator can still be
+suppressed because of a small denominator.
 
 \strong{Limitations}
 \itemize{
@@ -132,7 +133,8 @@ because they sum to 2 and a zero would have been shown.
 published ratio and its reference rate can reveal a suppressed rate.
 }
 
-\strong{Caution flag:} rows with a relative standard error of 30\% or more, or a numerator of zero.
+\strong{Caution flag:} rows that are not suppressed and have a relative standard error
+of 30\% or more, or a numerator of zero.
 }
 \examples{
 library(data.table)
