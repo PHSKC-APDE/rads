@@ -23,23 +23,31 @@
 #' applied?
 #'
 #' The default is `secondary = TRUE`.
-#' @param secondary_ids The column(s) that define the sets of rows that add up to a
-#' total, for secondary suppression. Rows with the same values in these columns are one
-#' set. Do **not** include the column whose values add up (e.g., to protect
-#' race/ethnicity within each region and year, use `c("region", "year")`, not
-#' `c("region", "year", "race")`). Either:
-#'  - a character vector, when rows add up in one direction; or
-#'  - a list of character vectors, when rows add up in more than one direction. For
-#'    example, for a region x sex table for each year, use
-#'    `list(c("year", "region"), c("year", "sex"))`.
+#' @param secondary_ids The columns that say which rows belong together under the same
+#' total. Rows are grouped by these columns, just like `by` in data.table, and each
+#' group is checked for hidden numbers that could be found by subtraction.
+#'
+#' For example, say you have deaths by year, region, and race. Within one year and
+#' region, the races add up to that region's total. Year and region stay the same and
+#' race changes, so use `secondary_ids = c("year", "region")`.
+#'
+#' Sometimes rows add up in more than one way. In the same table, the regions also add
+#' up to a total for each race. To protect both, use a list:
+#' `secondary_ids = list(c("year", "region"), c("year", "race"))`.
 #'
 #' Required when `secondary = TRUE`.
-#' @param secondary_rows Optional logical vector with one value per row of
-#' `ph.data`. Only `TRUE` rows are used for secondary suppression. Use it to leave
-#' out categories that overlap (e.g., race alone or in combination), because they do
-#' not add up to a total. Primary suppression still applies to every row.
+#' @param skip_secondary Optional. A filter that picks out rows to ignore during
+#' secondary suppression, written the same way you would filter a data.table. Most
+#' tables don't need this.
 #'
-#' The default is `secondary_rows = NULL`, which uses all rows.
+#' Use it when some categories overlap. For example, if a table has rows for Asian,
+#' Black, White, and "Black, alone or in combination", the first three add up to the
+#' total, but the last one counts some of the same people again. To ignore it, use
+#' `skip_secondary = race == "Black, alone or in combination"`.
+#'
+#' Skipped rows are still hidden if their own numbers are small.
+#'
+#' The default is `skip_secondary = NULL`, which uses every row.
 #' @param flag_only Logical vector of length 1. When `TRUE`, rows are flagged in the
 #' `suppression` column, but no values are set to `NA`.
 #'
@@ -110,6 +118,7 @@
 #' # Primary suppression only: 45 - 40 reveals the 5 deaths among females in East
 #' res1 <- suppress_results(ph.data = dt,
 #'                          columns_to_suppress = 'deaths',
+#'                          secondary = FALSE,
 #'                          numerator_col = 'deaths',
 #'                          denominator_col = NULL,
 #'                          rse_col = NULL)
@@ -140,11 +149,14 @@ suppress_results <- function(ph.data,
                              suppress_range = c(1, 9),
                              secondary = TRUE,
                              secondary_ids = NULL,
-                             secondary_rows = NULL,
+                             skip_secondary = NULL,
                              flag_only = FALSE,
                              numerator_col = 'numerator',
                              denominator_col = 'denominator',
                              rse_col = 'rse') {
+  # Capture the skip_secondary filter before anything evaluates it ----
+  skip_filter <- substitute(skip_secondary)
+
   # Validate arguments ----
   ## ph.data ----
   if (missing(ph.data) || !is.data.frame(ph.data)) {
@@ -198,7 +210,7 @@ suppress_results <- function(ph.data,
     }
   }
 
-  ## secondary_ids & secondary_rows ----
+  ## secondary_ids ----
   if (isTRUE(secondary)) {
     # Treat one set of columns as a list with one element, so both can use the same code
     id_sets <- if (is.list(secondary_ids)) secondary_ids else list(secondary_ids)
@@ -212,10 +224,31 @@ suppress_results <- function(ph.data,
       stop("\n\U1F6D1 The following `secondary_ids` are not in `ph.data`: ",
            paste(missing_ids, collapse = ', '), '.')
     }
-    if (is.null(secondary_rows)) secondary_rows <- rep(TRUE, nrow(ph.data))
-    if (!is.logical(secondary_rows) || length(secondary_rows) != nrow(ph.data)) {
-      stop("\n\U1F6D1 `secondary_rows` must be a logical vector with one value per row of `ph.data`.")
+  }
+
+  ## skip_secondary ----
+  # Evaluate the skip_secondary filter with the columns of ph.data, like `i` in a
+  # data.table. A filter that evaluates to NULL (e.g., a variable holding NULL) skips nothing.
+  skip_rows <- NULL
+  if (!is.null(skip_filter)) {
+    skip_rows <- tryCatch(
+      eval(skip_filter, envir = ph.data, enclos = parent.frame()),
+      error = function(e) {
+        stop("\n\U1F6D1 `skip_secondary` could not be evaluated: ", conditionMessage(e), "\n",
+             "Write it as a filter using columns in `ph.data`, e.g., skip_secondary = race == 'Multiple'.",
+             call. = FALSE)
+      })
+  }
+  if (!is.null(skip_rows)) {
+    if (isFALSE(secondary)) {
+      stop("\n\U1F6D1 `skip_secondary` is only used when `secondary = TRUE`.")
     }
+    if (!is.logical(skip_rows) || length(skip_rows) != nrow(ph.data)) {
+      stop("\n\U1F6D1 `skip_secondary` must be a filter using columns in `ph.data`, ",
+           "e.g., skip_secondary = race == 'Multiple'.")
+    }
+  } else {
+    skip_rows <- rep(FALSE, nrow(ph.data))
   }
 
   # Copy ph.data so the original isn't modified by reference ----
@@ -236,7 +269,9 @@ suppress_results <- function(ph.data,
 
   # Secondary suppression ----
   if (isTRUE(secondary)) {
-    results[, .use_row := secondary_rows %in% TRUE] # %in% so that NA becomes FALSE
+    # A row is skipped only when the filter is TRUE. When it is NA, the row is used, because
+    # using a row in the check can only hide more, never less
+    results[, .use_row := !(skip_rows %in% TRUE)]
 
     # Hiding a row to protect one set can expose another set (e.g., the same sex in other
     # regions), so repeat until a full pass through `id_sets` does not hide any more rows.
