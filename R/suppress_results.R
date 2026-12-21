@@ -68,17 +68,16 @@
 #' same sex in the other regions), so the check is repeated until no more rows need
 #' to be suppressed.
 #'
-#' **Include rows with totals when they will be published.** The total row should
-#' be in the same set as the rows that add up to it. For example, code sex as
-#' `"Female"`, `"Male"`, and `"Total"`. A total is then treated like any other row
-#' in the set. This matters because a hidden total can be found by adding up
-#' its parts. If there is no total row, the total is assumed to be known.
+#' **Include the total rows if you plan to publish them.** Totals can give away a
+#' hidden number, and they sometimes need to be hidden too. The function can only
+#' check the rows you give it, so keep totals in the same table, e.g., with sex
+#' coded as `"Female"`, `"Male"`, and `"Total"`.
 #'
-#' **Zeros are never used for secondary suppression.** Zeros are normally
-#' published, so hiding one protects nothing. If a set has no other value to
-#' hide, it is left alone and a message gives the number of such sets. (If the total
-#' row is included, this can't happen in a table that adds up: when every
-#' other part is zero, the total equals the suppressed value, so it is suppressed too.)
+#' **Zeros are not hidden to protect another number.** When a second number must be
+#' hidden, the function picks the smallest one above zero. Readers expect to see
+#' zeros, so a hidden zero may be easy to guess, and then the first number is
+#' exposed again. If all the other numbers are zero, nothing more is hidden and you
+#' will get a message.
 #'
 #' **Missing numerators** (`NA`) are never suppressed, and are not counted as hidden
 #' values.
