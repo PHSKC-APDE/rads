@@ -31,6 +31,7 @@ The core utility functions we'll cover in this vignette are:
 - [`string_clean()`](#string_clean): Clean string and factor columns
 - [`std_error()`](#std_error): Calculate standard error of the mean
 - [`substrRight()`](#substrright): Extract substring from the right
+- [`suppress_results()`](#suppress_results): Suppress small numbers and flag unreliable estimates
 
 Let's explore each of these functions with examples to demonstrate their usage and benefits.
 
@@ -622,6 +623,96 @@ print(substr_right)
 ```
 
 This function is useful when you need to extract the right hand portions of strings, e.g., the last 4 digits of a phone number.
+
+## suppress_results() {#suppress_results}
+
+`suppress_results()` hides small numbers before results are shared, and flags estimates that are unreliable (have a high `rse`). Suppressed rows are marked `suppression = '^'` and unreliable rows are marked `caution = '!'`. By default, it expects the `numerator`, `denominator`, and `rse` columns that `calc()` returns.
+
+### Primary suppression and caution flags
+
+Rows with a numerator (or denominator) from 1 to 9 are suppressed, and the columns in `columns_to_suppress` are set to `NA`. Rows that are not suppressed but have a relative standard error of 30% or more (change this with `rse_threshold`) are flagged with `caution`.
+
+```{r}
+#| echo: true
+#| results: 'hide'
+est <- data.table(race = c('AIAN', 'Asian', 'Black', 'White'),
+                  numerator = c(10, 4, 55, 120),
+                  denominator = c(800, 3000, 2500, 9000))
+est[, rate := round2(100000 * numerator / denominator, 1)]
+est[, rse := round2(100 / sqrt(numerator), 1)] # RSE of a Poisson count, as a percent
+
+res <- suppress_results(ph.data = est,
+                        columns_to_suppress = c('numerator', 'rate', 'rse'),
+                        suppress_range = c(1, 9),
+                        secondary = FALSE,
+                        rse_threshold = 30)
+res
+```
+
+```{r}
+#| echo: false
+pretty_kable(res)
+```
+
+Asian is suppressed because of its 4 deaths. AIAN is shown, but its RSE of 31.6% earns a caution flag.
+
+### Secondary suppression
+
+Hiding one small number is not always enough. In the table below, East has 5 deaths among females. If we hide them but publish East's total (45) and its male deaths (40), anyone can work out that 45 - 40 = 5. Secondary suppression hides a second value so that the first can't be found by subtraction.
+
+`secondary_ids` says which rows add up to the same total. Here, the sexes add up to a total within each region, so we use `secondary_ids = 'region'`.
+
+```{r}
+#| echo: true
+#| results: 'hide'
+dt <- data.table(region = rep(c('East', 'North', 'Total'), each = 3),
+                 sex = rep(c('Female', 'Male', 'Total'), 3),
+                 deaths = c(5, 40, 45, 30, 35, 65, 35, 75, 110))
+
+res <- suppress_results(ph.data = dt,
+                        columns_to_suppress = 'deaths',
+                        secondary_ids = 'region',
+                        numerator_col = 'deaths',
+                        denominator_col = NULL,
+                        rse_col = NULL)
+dcast(res, region ~ sex, value.var = 'deaths')
+```
+
+```{r}
+#| echo: false
+pretty_kable(dcast(res, region ~ sex, value.var = 'deaths'))
+```
+
+East is now protected: both its female and male deaths are hidden. But look down the Female column: 35 - 30 = 5, so the hidden value can still be found.
+
+### Secondary suppression in more than one direction
+
+This table adds up two ways: the sexes add up within each region, and the regions add up within each sex. To protect both, give `secondary_ids` a list.
+
+```{r}
+#| echo: true
+#| results: 'hide'
+res <- suppress_results(ph.data = dt,
+                        columns_to_suppress = 'deaths',
+                        secondary_ids = list('region', 'sex'),
+                        numerator_col = 'deaths',
+                        denominator_col = NULL,
+                        rse_col = NULL)
+dcast(res, region ~ sex, value.var = 'deaths')
+```
+
+```{r}
+#| echo: false
+pretty_kable(dcast(res, region ~ sex, value.var = 'deaths'))
+```
+
+Now no hidden value can be found by adding or subtracting within a row or a column.
+
+A few tips:
+
+- **Keep the total rows in the table** if you plan to publish them. `suppress_results()` can only protect against the rows it can see.
+- **Use `skip_secondary` for overlapping categories.** For example, if a table has rows for Asian, Black, White, and "Black, alone or in combination", the last one counts some of the same people again. Use `skip_secondary = race == "Black, alone or in combination"` to leave it out of secondary suppression.
+- **Suppress before calculating ratios or differences**, so that a published comparison can't reveal a suppressed rate.
 
 # Conclusion
 
