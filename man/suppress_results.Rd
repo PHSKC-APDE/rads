@@ -2,7 +2,7 @@
 % Please edit documentation in R/suppress_results.R
 \name{suppress_results}
 \alias{suppress_results}
-\title{Suppress small numbers and flag unreliable estimates}
+\title{Suppress small numbers}
 \usage{
 suppress_results(
   ph.data,
@@ -13,9 +13,7 @@ suppress_results(
   skip_secondary = NULL,
   flag_only = FALSE,
   numerator_col = "numerator",
-  denominator_col = "denominator",
-  rse_col = "rse",
-  rse_threshold = 30
+  denominator_col = "denominator"
 )
 }
 \arguments{
@@ -77,30 +75,17 @@ The default is \code{numerator_col = "numerator"}.}
 numerator for primary suppression.
 
 The default is \code{denominator_col = "denominator"}.}
-
-\item{rse_col}{Character vector of length 1, or \code{NULL} to skip the \code{caution}
-column. The name of the relative standard error column, as a percent (e.g., \code{30},
-not \code{0.3}).
-
-The default is \code{rse_col = "rse"}.}
-
-\item{rse_threshold}{Numeric vector of length 1. Rows with a relative standard
-error at or above this percent are flagged in the \code{caution} column. Ignored when
-\code{rse_col = NULL}.
-
-The default is \code{rse_threshold = 30}.}
 }
 \value{
 A data.table with the rows and columns of \code{ph.data}, in the same order, plus
-\code{suppression} (\code{'^'} or \code{NA}) and, unless \code{rse_col = NULL}, \code{caution} (\code{'!'} or \code{NA}).
+\code{suppression} (\code{'^'} or \code{NA}).
 }
 \description{
 Applies primary suppression (small numerators or denominators), optional
 secondary suppression (so that suppressed values cannot be found by
-subtraction), and flags estimates with low reliability.
+subtraction).
 
-Suppressed rows are marked \code{suppression = '^'} and unreliable rows are marked
-\code{caution = '!'}.
+Suppressed rows are marked \code{suppression = '^'}.
 }
 \details{
 \strong{Why secondary suppression?} If a table shows 105 deaths in total and 100 among
@@ -139,9 +124,6 @@ because they sum to 2 and a zero would have been shown.
 \item Suppress estimates \emph{before} calculating ratios, differences, etc. Otherwise, a
 published ratio and its reference rate can reveal a suppressed rate.
 }
-
-\strong{Caution flag:} rows that are not suppressed and have a relative standard error
-at or above \code{rse_threshold} (30\% by default), or a numerator of zero.
 }
 \examples{
 library(data.table)
@@ -156,8 +138,7 @@ res1 <- suppress_results(ph.data = dt,
                          columns_to_suppress = 'deaths',
                          secondary = FALSE,
                          numerator_col = 'deaths',
-                         denominator_col = NULL,
-                         rse_col = NULL)
+                         denominator_col = NULL)
 dcast(res1, region ~ sex, value.var = 'deaths')
 
 # Secondary suppression within regions only: 35 - 30 still reveals the 5 deaths
@@ -166,8 +147,7 @@ res2 <- suppress_results(ph.data = dt,
                          secondary = TRUE,
                          secondary_ids = 'region',
                          numerator_col = 'deaths',
-                         denominator_col = NULL,
-                         rse_col = NULL)
+                         denominator_col = NULL)
 dcast(res2, region ~ sex, value.var = 'deaths')
 
 # Secondary suppression within regions and within sexes
@@ -176,8 +156,7 @@ res3 <- suppress_results(ph.data = dt,
                          secondary = TRUE,
                          secondary_ids = list('region', 'sex'),
                          numerator_col = 'deaths',
-                         denominator_col = NULL,
-                         rse_col = NULL)
+                         denominator_col = NULL)
 dcast(res3, region ~ sex, value.var = 'deaths')
 
 }

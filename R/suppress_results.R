@@ -1,13 +1,12 @@
 # suppress_results() ----
-#' Suppress small numbers and flag unreliable estimates
+#' Suppress small numbers
 #'
 #' @description
 #' Applies primary suppression (small numerators or denominators), optional
 #' secondary suppression (so that suppressed values cannot be found by
-#' subtraction), and flags estimates with low reliability.
+#' subtraction).
 #'
-#' Suppressed rows are marked `suppression = '^'` and unreliable rows are marked
-#' `caution = '!'`.
+#' Suppressed rows are marked `suppression = '^'`.
 #'
 #' @param ph.data A data.table or data.frame of summary results, with one row
 #' per estimate.
@@ -59,16 +58,6 @@
 #' numerator for primary suppression.
 #'
 #' The default is `denominator_col = "denominator"`.
-#' @param rse_col Character vector of length 1, or `NULL` to skip the `caution`
-#' column. The name of the relative standard error column, as a percent (e.g., `30`,
-#' not `0.3`).
-#'
-#' The default is `rse_col = "rse"`.
-#' @param rse_threshold Numeric vector of length 1. Rows with a relative standard
-#' error at or above this percent are flagged in the `caution` column. Ignored when
-#' `rse_col = NULL`.
-#'
-#' The default is `rse_threshold = 30`.
 #'
 #' @details
 #' **Why secondary suppression?** If a table shows 105 deaths in total and 100 among
@@ -106,11 +95,8 @@
 #'  - Suppress estimates *before* calculating ratios, differences, etc. Otherwise, a
 #'    published ratio and its reference rate can reveal a suppressed rate.
 #'
-#' **Caution flag:** rows that are not suppressed and have a relative standard error
-#' at or above `rse_threshold` (30% by default), or a numerator of zero.
-#'
 #' @return A data.table with the rows and columns of `ph.data`, in the same order, plus
-#' `suppression` (`'^'` or `NA`) and, unless `rse_col = NULL`, `caution` (`'!'` or `NA`).
+#' `suppression` (`'^'` or `NA`).
 #'
 #' @export
 #'
@@ -127,8 +113,7 @@
 #'                          columns_to_suppress = 'deaths',
 #'                          secondary = FALSE,
 #'                          numerator_col = 'deaths',
-#'                          denominator_col = NULL,
-#'                          rse_col = NULL)
+#'                          denominator_col = NULL)
 #' dcast(res1, region ~ sex, value.var = 'deaths')
 #'
 #' # Secondary suppression within regions only: 35 - 30 still reveals the 5 deaths
@@ -137,8 +122,7 @@
 #'                          secondary = TRUE,
 #'                          secondary_ids = 'region',
 #'                          numerator_col = 'deaths',
-#'                          denominator_col = NULL,
-#'                          rse_col = NULL)
+#'                          denominator_col = NULL)
 #' dcast(res2, region ~ sex, value.var = 'deaths')
 #'
 #' # Secondary suppression within regions and within sexes
@@ -147,8 +131,7 @@
 #'                          secondary = TRUE,
 #'                          secondary_ids = list('region', 'sex'),
 #'                          numerator_col = 'deaths',
-#'                          denominator_col = NULL,
-#'                          rse_col = NULL)
+#'                          denominator_col = NULL)
 #' dcast(res3, region ~ sex, value.var = 'deaths')
 #'
 suppress_results <- function(ph.data,
@@ -159,9 +142,7 @@ suppress_results <- function(ph.data,
                              skip_secondary = NULL,
                              flag_only = FALSE,
                              numerator_col = 'numerator',
-                             denominator_col = 'denominator',
-                             rse_col = 'rse',
-                             rse_threshold = 30) {
+                             denominator_col = 'denominator') {
   # Capture the skip_secondary filter before anything evaluates it ----
   skip_filter <- substitute(skip_secondary)
 
@@ -194,7 +175,7 @@ suppress_results <- function(ph.data,
          paste(working_cols, collapse = ', '), '. Please rename them.')
   }
 
-  ## numerator_col, denominator_col, & rse_col ----
+  ## numerator_col & denominator_col ----
   check_numeric_col <- function(col, arg) {
     if (!is.character(col) || length(col) != 1 || is.na(col)) {
       stop("\n\U1F6D1 `", arg, "` must be the name of a single column.", call. = FALSE)
@@ -208,12 +189,6 @@ suppress_results <- function(ph.data,
   }
   check_numeric_col(numerator_col, 'numerator_col')
   if (!is.null(denominator_col)) check_numeric_col(denominator_col, 'denominator_col')
-  if (!is.null(rse_col)) check_numeric_col(rse_col, 'rse_col')
-
-  ## rse_threshold ----
-  if (!is.numeric(rse_threshold) || length(rse_threshold) != 1 || is.na(rse_threshold) || rse_threshold <= 0) {
-    stop("\n\U1F6D1 `rse_threshold` must be a single positive number, as a percent, e.g., 30.")
-  }
 
   ## columns_to_suppress ----
   if (isFALSE(flag_only)) {
@@ -276,9 +251,9 @@ suppress_results <- function(ph.data,
   # Copy ph.data so the original isn't modified by reference ----
   results <- data.table::setDT(data.table::copy(ph.data))
 
-  overwritten <- intersect(c('suppression', if (!is.null(rse_col)) 'caution'), names(results))
+  overwritten <- intersect('suppression', names(results))
   if (length(overwritten) > 0) {
-    warning("\n\u26A0\ufe0f Existing column(s) will be overwritten: ", paste(overwritten, collapse = ', '), '.',
+    warning('\n\u26A0\ufe0f The existing `suppression` column will be overwritten.',
             call. = FALSE)
     results[, (overwritten) := NULL]
   }
@@ -342,14 +317,6 @@ suppress_results <- function(ph.data,
   # Apply suppression ----
   if (isFALSE(flag_only)) {
     results[suppression == '^', (columns_to_suppress) := NA]
-  }
-
-  # Caution flag for low reliability (low RSE) ----
-  # Suppressed rows are never flagged, whether or not their values were set to NA, because
-  # a caution flag on a hidden estimate has nothing to warn about. Nonsensical.
-  if (!is.null(rse_col)) {
-    results[, caution := NA_character_]
-    results[is.na(suppression) & (get(rse_col) >= rse_threshold | get(numerator_col) == 0), caution := '!']
   }
 
   # Return object ----

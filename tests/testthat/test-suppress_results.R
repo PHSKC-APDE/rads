@@ -6,7 +6,7 @@ library(data.table)
     suppress_results(ph.data = dt,
                      columns_to_suppress = "deaths",
                      numerator_col = "deaths", secondary = secondary,
-                     denominator_col = NULL, rse_col = NULL, ...)
+                     denominator_col = NULL, ...)
   }
 
   # Add total rows to a region x sex table
@@ -32,8 +32,7 @@ library(data.table)
   estimates <- data.table(group = c("a", "b", "c", "d", "e"),
                           numerator   = c(0, 1, 9, 10, 50),
                           denominator = c(100, 100, 100, 100, 5),
-                          rate = c(0, 1, 9, 10, 50),
-                          rse = c(NA, 100, 33, 32, 14))
+                          rate = c(0, 1, 9, 10, 50))
 
 # primary suppression ----
   test_that('suppresses numerators and denominators in the range, including its limits', {
@@ -75,30 +74,6 @@ library(data.table)
   test_that('missing numerators are not suppressed', {
     res <- suppress_counts(data.table(sex = c("Female", "Male"), deaths = c(NA, 20)))
     expect_equal(res$suppression, c(NA_character_, NA_character_))
-  })
-
-# caution flag ----
-  test_that('caution flags rse >= 30 and zero numerators', {
-    res <- suppress_results(ph.data = estimates,
-                            columns_to_suppress = c("numerator", "rate", "rse"),
-                            secondary = FALSE)
-    expect_equal(res$caution, c("!", NA, NA, "!", NA)) # suppressed rows have no rse left to flag
-  })
-
-  test_that('suppressed rows are never flagged, even when their rse is still visible', {
-    res <- suppress_results(ph.data = estimates,
-                            flag_only = TRUE,
-                            secondary = FALSE)
-    expect_equal(res$caution, c("!", NA, NA, "!", NA)) # b and c have rse >= 30 but are suppressed
-  })
-
-  test_that('rse_threshold changes the caution cutoff, including its limit', {
-    res <- suppress_results(ph.data = estimates,
-                            columns_to_suppress = c("numerator", "rate", "rse"),
-                            denominator_col = NULL, # so e is not suppressed for its small denominator
-                            secondary = FALSE,
-                            rse_threshold = 14)
-    expect_equal(res$caution, c("!", NA, NA, "!", "!")) # e: rse of exactly 14
   })
 
 # secondary suppression: one direction ----
@@ -154,8 +129,7 @@ library(data.table)
                             secondary = TRUE,
                             secondary_ids = 'year',
                             numerator_col = 'deaths',
-                            denominator_col = 'pop',
-                            rse_col = NULL)
+                            denominator_col = 'pop')
     expect_equal(res$suppression, c('^', NA, NA, '^'))
   })
 
@@ -242,8 +216,7 @@ library(data.table)
                             secondary_ids = 'year',
                             skip_secondary = race %in% overlapping,
                             numerator_col = 'deaths',
-                            denominator_col = NULL,
-                            rse_col = NULL)
+                            denominator_col = NULL)
     expect_equal(res$suppression, c('^', NA, '^', '^'))
   })
 
@@ -315,10 +288,6 @@ library(data.table)
                  "denominator_col")
     expect_error(suppress_results(ph.data = estimates,
                                   columns_to_suppress = "rate",
-                                  rse_col = "x"),
-                 "rse_col")
-    expect_error(suppress_results(ph.data = estimates,
-                                  columns_to_suppress = "rate",
                                   suppress_range = c(9, 1)),
                  "suppress_range")
     expect_error(suppress_results(ph.data = estimates,
@@ -383,14 +352,6 @@ library(data.table)
                                   columns_to_suppress = "rate",
                                   numerator_col = "group"),
                  "numeric")
-    expect_error(suppress_results(ph.data = estimates,
-                                  columns_to_suppress = c("numerator", "rate"),
-                                  rse_threshold = c(20, 30)),
-                 "rse_threshold")
-    expect_error(suppress_results(ph.data = estimates,
-                                  columns_to_suppress = c("numerator", "rate"),
-                                  rse_threshold = "30"),
-                 "rse_threshold")
     expect_error(suppress_results(ph.data = copy(estimates)[, .candidate := 1],
                                   columns_to_suppress = c("numerator", "rate")),
                  ".candidate")
