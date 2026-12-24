@@ -31,6 +31,7 @@ The core utility functions we'll cover in this vignette are:
 - [`string_clean()`](#string_clean): Clean string and factor columns
 - [`std_error()`](#std_error): Calculate standard error of the mean
 - [`substrRight()`](#substrright): Extract substring from the right
+- [`suppress_results()`](#suppress_results): Suppress small numbers
 
 Let's explore each of these functions with examples to demonstrate their usage and benefits.
 
@@ -622,6 +623,130 @@ print(substr_right)
 ```
 
 This function is useful when you need to extract the right hand portions of strings, e.g., the last 4 digits of a phone number.
+
+## suppress_results() {#suppress_results}
+
+`suppress_results()` hides small numbers before results are shared. Suppressed rows are marked `suppression = '^'`. By default, it expects the `numerator` and `denominator` columns that `calc()` returns.
+
+### Create synthetic estimates 
+
+The three examples below use the same table of deaths by region and race, including totals. Each example changes only `secondary` and `secondary_ids`, so you can see what each step adds.
+
+```{r}
+#| echo: true
+#| results: 'hide'
+est <- data.table(
+  region = factor(rep(c('East', 'West', 'Total'), each = 4), 
+                  levels = c('East', 'West', 'Total')),
+  race = factor(rep(c('AIAN', 'Asian', 'White', 'Total'), 3), 
+                levels = c('AIAN', 'Asian', 'White', 'Total')),
+  numerator = c(10, 4, 120, 134,
+                25, 60, 200, 285,
+                35, 64, 320, 419),
+  denominator = c(800, 3000, 9000, 12800,
+                  1500, 6000, 15000, 22500,
+                  2300, 9000, 24000, 35300))
+est[, rate := round2(1000 * numerator / denominator, 1)] # rate per 1,000
+
+# Show the numerators with regions as rows and races as columns
+show_numerators <- function(dt) {
+  dcast(dt, region ~ race, value.var = 'numerator')
+}
+show_numerators(est)
+```
+
+```{r}
+#| echo: false
+pretty_kable(show_numerators(est))
+```
+
+### Primary suppression
+
+Rows with a numerator (or denominator) in `suppress_range` are suppressed, and the columns in `columns_to_suppress` are set to `NA`.
+
+```{r}
+#| echo: true
+#| results: 'hide'
+res1 <- suppress_results(ph.data = est,
+                         columns_to_suppress = c('numerator', 'rate'),
+                         suppress_range = c(1, 9),
+                         secondary = FALSE,
+                         numerator_col = 'numerator',
+                         denominator_col = 'denominator')
+res1
+```
+
+```{r}
+#| echo: false
+pretty_kable(res1)
+```
+
+Asian in East is suppressed because of its 4 deaths. But suppressing the 4 is not enough. East's total (134) minus AIAN (10) and White (120) gives away the 4:
+
+```{r}
+#| echo: true
+#| results: 'hide'
+show_numerators(res1)
+```
+
+```{r}
+#| echo: false
+pretty_kable(show_numerators(res1))
+```
+
+### Secondary suppression
+
+Secondary suppression hides a second value so that the first can't be found by subtraction. `secondary_ids` states which rows add up to the same total. Here, the races add up to a total within each region, so we use `secondary_ids = 'region'`.
+
+```{r}
+#| echo: true
+#| results: 'hide'
+res2 <- suppress_results(ph.data = est,
+                         columns_to_suppress = c('numerator', 'rate'),
+                         suppress_range = c(1, 9),
+                         secondary = TRUE,
+                         secondary_ids = 'region',
+                         numerator_col = 'numerator',
+                         denominator_col = 'denominator')
+show_numerators(res2)
+```
+
+```{r}
+#| echo: false
+pretty_kable(show_numerators(res2))
+```
+
+AIAN in East, the smallest other value in East, is now suppressed too, so East is protected. But now look at the bottom of the Asian column: the total (64) minus West (60) still gives away the 4.
+
+### Secondary suppression in more than one direction
+
+This table adds up two ways: the races add up within each region, and the regions add up within each race. To protect both, give `secondary_ids` a list.
+
+```{r}
+#| echo: true
+#| results: 'hide'
+res3 <- suppress_results(ph.data = est,
+                         columns_to_suppress = c('numerator', 'rate'),
+                         suppress_range = c(1, 9),
+                         secondary = TRUE,
+                         secondary_ids = list('region', 'race'),
+                         numerator_col = 'numerator',
+                         denominator_col = 'denominator')
+show_numerators(res3)
+```
+
+```{r}
+#| echo: false
+pretty_kable(show_numerators(res3))
+```
+
+West's Asian deaths (60) are hidden to protect the Asian column, and West's AIAN deaths (25) are hidden to protect the AIAN column. Now no hidden value can be found by adding or subtracting within a row or a column.
+
+A few tips:
+
+- **Keep the total rows in the table** if you plan to publish them. `suppress_results()` can only protect against the rows it can see.
+- **Use `skip_secondary` for overlapping categories.** For example, if a table has rows for Asian, Black, White, and "Black, alone or in combination", the last one counts some of the same people again. Use `skip_secondary = race == "Black, alone or in combination"` to leave it out of secondary suppression.
+- **Suppress before calculating ratios or differences**, so that a published comparison can't reveal a suppressed rate.
 
 # Conclusion
 

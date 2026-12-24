@@ -59,6 +59,7 @@ export(round2)
 export(std_error)
 export(string_clean)
 export(substrRight)
+export(suppress_results)
 importFrom(data.table,
   ":=",
   .GRP,

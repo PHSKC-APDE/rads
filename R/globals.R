@@ -1,6 +1,9 @@
 # Declare global variables for devtools::check()
 utils::globalVariables(c(
+  '.candidate',
+  '.exposed',
   '.orig_row',
+  '.use_row',
   '_miiter',
   'adj.lci',
   'age',
@@ -134,6 +137,7 @@ utils::globalVariables(c(
   'stdpop',
   'superlevel',
   'superlevel_desc',
+  'suppression',
   'total',
   'Tx',
   'underlying_any',
