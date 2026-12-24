@@ -31,7 +31,7 @@ The core utility functions we'll cover in this vignette are:
 - [`string_clean()`](#string_clean): Clean string and factor columns
 - [`std_error()`](#std_error): Calculate standard error of the mean
 - [`substrRight()`](#substrright): Extract substring from the right
-- [`suppress_results()`](#suppress_results): Suppress small numbers and flag unreliable estimates
+- [`suppress_results()`](#suppress_results): Suppress small numbers
 
 Let's explore each of these functions with examples to demonstrate their usage and benefits.
 
@@ -660,9 +660,9 @@ show_numerators(est)
 pretty_kable(show_numerators(est))
 ```
 
-### Primary suppression and caution flags
+### Primary suppression
 
-Rows with a numerator (or denominator) in `suppress_range` are suppressed, and the columns in `columns_to_suppress` are set to `NA`. 
+Rows with a numerator (or denominator) in `suppress_range` are suppressed, and the columns in `columns_to_suppress` are set to `NA`.
 
 ```{r}
 #| echo: true

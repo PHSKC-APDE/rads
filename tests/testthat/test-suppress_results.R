@@ -261,7 +261,7 @@ library(data.table)
     expect_false(is.data.table(df))
   })
 
-  test_that('warns before overwriting existing suppression and caution columns', {
+  test_that('warns before overwriting an existing suppression column', {
     dt <- copy(estimates)[, suppression := "old"]
     expect_warning(res <- suppress_results(ph.data = dt, columns_to_suppress = "numerator", secondary = FALSE), "suppression")
     expect_false("old" %in% res$suppression)

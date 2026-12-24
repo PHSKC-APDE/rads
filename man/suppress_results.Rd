@@ -81,7 +81,7 @@ A data.table with the rows and columns of \code{ph.data}, in the same order, plu
 \code{suppression} (\code{'^'} or \code{NA}).
 }
 \description{
-Applies primary suppression (small numerators or denominators), optional
+Applies primary suppression (small numerators or denominators) and optional
 secondary suppression (so that suppressed values cannot be found by
 subtraction).
 

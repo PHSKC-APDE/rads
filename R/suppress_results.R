@@ -2,7 +2,7 @@
 #' Suppress small numbers
 #'
 #' @description
-#' Applies primary suppression (small numerators or denominators), optional
+#' Applies primary suppression (small numerators or denominators) and optional
 #' secondary suppression (so that suppressed values cannot be found by
 #' subtraction).
 #'
