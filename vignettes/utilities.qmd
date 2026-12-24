@@ -31,7 +31,7 @@ The core utility functions we'll cover in this vignette are:
 - [`string_clean()`](#string_clean): Clean string and factor columns
 - [`std_error()`](#std_error): Calculate standard error of the mean
 - [`substrRight()`](#substrright): Extract substring from the right
-- [`suppress_results()`](#suppress_results): Suppress small numbers and flag unreliable estimates
+- [`suppress_results()`](#suppress_results): Suppress small numbers
 
 Let's explore each of these functions with examples to demonstrate their usage and benefits.
 
@@ -626,7 +626,7 @@ This function is useful when you need to extract the right hand portions of stri
 
 ## suppress_results() {#suppress_results}
 
-`suppress_results()` hides small numbers before results are shared, and flags estimates that are unreliable (have a high `rse`). Suppressed rows are marked `suppression = '^'` and unreliable rows are marked `caution = '!'`. By default, it expects the `numerator`, `denominator`, and `rse` columns that `calc()` returns.
+`suppress_results()` hides small numbers before results are shared. Suppressed rows are marked `suppression = '^'`. By default, it expects the `numerator` and `denominator` columns that `calc()` returns.
 
 ### Create synthetic estimates 
 
@@ -647,7 +647,6 @@ est <- data.table(
                   1500, 6000, 15000, 22500,
                   2300, 9000, 24000, 35300))
 est[, rate := round2(1000 * numerator / denominator, 1)] # rate per 1,000
-est[, rse := round2(100 / sqrt(numerator), 1)]           # RSE of a Poisson count, as a percent
 
 # Show the numerators with regions as rows and races as columns
 show_numerators <- function(dt) {
@@ -661,21 +660,19 @@ show_numerators(est)
 pretty_kable(show_numerators(est))
 ```
 
-### Primary suppression and caution flags
+### Primary suppression
 
-Rows with a numerator (or denominator) in `suppress_range` are suppressed, and the columns in `columns_to_suppress` are set to `NA`. Rows that are not suppressed but have a relative standard error at or above `rse_threshold` are flagged with `caution`.
+Rows with a numerator (or denominator) in `suppress_range` are suppressed, and the columns in `columns_to_suppress` are set to `NA`.
 
 ```{r}
 #| echo: true
 #| results: 'hide'
 res1 <- suppress_results(ph.data = est,
-                         columns_to_suppress = c('numerator', 'rate', 'rse'),
+                         columns_to_suppress = c('numerator', 'rate'),
                          suppress_range = c(1, 9),
                          secondary = FALSE,
                          numerator_col = 'numerator',
-                         denominator_col = 'denominator',
-                         rse_col = 'rse',
-                         rse_threshold = 30)
+                         denominator_col = 'denominator')
 res1
 ```
 
@@ -684,9 +681,7 @@ res1
 pretty_kable(res1)
 ```
 
-Asian in East is suppressed because of its 4 deaths. AIAN in East is shown, but its RSE of 31.6% gives it a caution flag.
-
-But hiding the 4 is not enough. East's total (134) minus AIAN (10) and White (120) gives away the 4:
+Asian in East is suppressed because of its 4 deaths. But suppressing the 4 is not enough. East's total (134) minus AIAN (10) and White (120) gives away the 4:
 
 ```{r}
 #| echo: true
@@ -707,14 +702,12 @@ Secondary suppression hides a second value so that the first can't be found by s
 #| echo: true
 #| results: 'hide'
 res2 <- suppress_results(ph.data = est,
-                         columns_to_suppress = c('numerator', 'rate', 'rse'),
+                         columns_to_suppress = c('numerator', 'rate'),
                          suppress_range = c(1, 9),
                          secondary = TRUE,
                          secondary_ids = 'region',
                          numerator_col = 'numerator',
-                         denominator_col = 'denominator',
-                         rse_col = 'rse',
-                         rse_threshold = 30)
+                         denominator_col = 'denominator')
 show_numerators(res2)
 ```
 
@@ -723,7 +716,7 @@ show_numerators(res2)
 pretty_kable(show_numerators(res2))
 ```
 
-AIAN in East, the smallest other value in East, is now suppressed too, so East is protected. (It also loses its caution flag, because suppressed rows are never flagged.) But now look at the bottom of the Asian column: the total (64) minus West (60) still gives away the 4.
+AIAN in East, the smallest other value in East, is now suppressed too, so East is protected. But now look at the bottom of the Asian column: the total (64) minus West (60) still gives away the 4.
 
 ### Secondary suppression in more than one direction
 
@@ -733,14 +726,12 @@ This table adds up two ways: the races add up within each region, and the region
 #| echo: true
 #| results: 'hide'
 res3 <- suppress_results(ph.data = est,
-                         columns_to_suppress = c('numerator', 'rate', 'rse'),
+                         columns_to_suppress = c('numerator', 'rate'),
                          suppress_range = c(1, 9),
                          secondary = TRUE,
                          secondary_ids = list('region', 'race'),
                          numerator_col = 'numerator',
-                         denominator_col = 'denominator',
-                         rse_col = 'rse',
-                         rse_threshold = 30)
+                         denominator_col = 'denominator')
 show_numerators(res3)
 ```
 

@@ -17,7 +17,6 @@ utils::globalVariables(c(
   'blankblank',
   'broad',
   'broad_desc',
-  'caution',
   'cause.of.death',
   'cause_category',
   'cause_name',
