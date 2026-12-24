@@ -15,7 +15,8 @@
 #' the numerator itself, the rate, and its confidence interval). Required unless
 #' `flag_only = TRUE`.
 #' @param suppress_range Numeric vector of two whole numbers. The minimum and
-#' maximum numerator (or denominator) to suppress.
+#' maximum numerator (or denominator) to suppress. To also suppress zeros, use
+#' `suppress_range = c(0, 9)`.
 #'
 #' The default is `suppress_range = c(1, 9)`.
 #' @param secondary Logical vector of length 1. Should secondary suppression be
@@ -79,7 +80,8 @@
 #' hidden, the function picks the smallest one above zero. Readers expect to see
 #' zeros, so a hidden zero may be easy to guess, and then the first number is
 #' exposed again. If all the other numbers are zero, nothing more is hidden and you
-#' will get a message.
+#' will get a message. If `suppress_range` includes 0, every zero is already
+#' suppressed, so this rule does not apply.
 #'
 #' **Missing numerators** (`NA`) never trigger suppression themselves and are never
 #' picked for secondary suppression. A row with a missing numerator can still be
